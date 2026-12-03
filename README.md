@@ -216,8 +216,9 @@ npx playwright test
 | `RATE_LIMIT_AI_CHAT` | Throttling limit for AI Copilot | `15/minute` |
 | `WEB_CONCURRENCY` | Uvicorn worker count (`1` required for in-memory SlowAPI) | `1` |
 | `TRUST_PROXY_HEADERS` | Opt-in forwarding header inspection (`false` default; not auto-enabled on Render) | `false` |
+| `TRUSTED_PROXY_IPS` | Comma-separated trusted proxy IPs/CIDRs (required when `TRUST_PROXY_HEADERS=true`; empty fails closed) | `""` (empty) |
+| `FORWARDED_ALLOW_IPS` | Uvicorn `ProxyHeadersMiddleware` peer allowlist (empty by default so `scope["client"]` is not rewritten) | `""` (empty) |
 | `PROXY_HEADER_ORDER` | Optional edge headers (set only when upstream proxy strips client copies) | `""` (empty) |
-| `TRUSTED_PROXY_IPS` | Optional comma-separated trusted proxy IPs/CIDRs | `""` (empty) |
 | `TRUSTED_PROXY_HOPS` | Trusted reverse-proxy hop count from right of `X-Forwarded-For` | `1` |
 
 ### Frontend (`frontend-react/.env`)

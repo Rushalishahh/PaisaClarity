@@ -172,11 +172,12 @@ WHERE account_type = 'imported' OR is_reconciled = false;
 ```
 
 #### 11. Verify Client IP Identification & Rate Limiting Post-Deploy
-Because `TRUST_PROXY_HEADERS` defaults to `"false"` (fail-closed) and `WEB_CONCURRENCY` defaults to `"1"` (process-local SlowAPI memory storage):
-1. After deploying to Render staging/production, inspect incoming request headers (`request.client.host`, `X-Forwarded-For`, and whether an edge proxy strips `CF-Connecting-IP` / `True-Client-IP`).
-2. Only enable `TRUST_PROXY_HEADERS="true"` once the reverse-proxy hop count (`TRUSTED_PROXY_HOPS`) and trusted proxy peer CIDRs (`TRUSTED_PROXY_IPS`) are verified.
-3. Only populate `PROXY_HEADER_ORDER` (e.g. `cf-connecting-ip,true-client-ip`) if traffic is strictly behind Cloudflare / an edge proxy confirmed to strip client-supplied copies.
-4. Keep `WEB_CONCURRENCY=1` unless SlowAPI is configured with shared rate-limit storage (e.g., Redis).
+Because `TRUST_PROXY_HEADERS` defaults to `"false"`, empty `TRUSTED_PROXY_IPS` / `FORWARDED_ALLOW_IPS` allowlists fail closed, and `WEB_CONCURRENCY` defaults to `"1"` (process-local SlowAPI memory storage):
+1. After deploying to Render staging/production, inspect live incoming requests to verify Render's actual reverse-proxy topology (`request.client.host`, `X-Forwarded-For`, hop count, and whether an edge proxy strips `CF-Connecting-IP` / `True-Client-IP`).
+2. Only enable `TRUST_PROXY_HEADERS="true"` after configuring a verified, non-empty `TRUSTED_PROXY_IPS` IP/CIDR allowlist and exact `TRUSTED_PROXY_HOPS` value (an empty, whitespace-only, or invalid allowlist fails closed and ignores all forwarding headers).
+3. Keep `FORWARDED_ALLOW_IPS=""` unless you explicitly intend Uvicorn's `ProxyHeadersMiddleware` to rewrite `scope["client"]` for a verified peer IP/CIDR prior to FastAPI/SlowAPI.
+4. Only populate `PROXY_HEADER_ORDER` (e.g. `cf-connecting-ip,true-client-ip`) if traffic is strictly behind Cloudflare / an edge proxy confirmed live to strip client-supplied copies.
+5. Keep `WEB_CONCURRENCY=1` unless SlowAPI is configured with shared rate-limit storage (e.g., Redis).
 
 ---
 

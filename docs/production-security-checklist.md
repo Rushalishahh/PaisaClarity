@@ -18,7 +18,7 @@
 | **Sensitive Error Suppression** | No database queries, credentials, or internal traces leaked in HTTP 500s. | Handled via custom exception handlers in `main.py` and masked database URLs in `database.py:mask_url`. | **PASSED** |
 | **File Upload Hardening** | 10 MB max size limit, empty file rejection, MIME verification, path traversal protection. | Verified in `test_phase12_upload_security.py` (5 tests passing). In-memory processing only; no temporary file writes to host disk. | **PASSED** |
 | **Rate Limiting** | Protection against brute-force and resource exhaustion. | Configured with SlowAPI across `/auth/login` (10/min), `/auth/signup` (5/min), and `/ai/chat` (15/min) with single-worker default (`WEB_CONCURRENCY=1`). | **PASSED** |
-| **Proxy Trust & Anti-Spoofing** | Uvicorn and SlowAPI must not blindly trust forwarding headers (`RENDER=true` alone must not opt in). | Fail-closed defaults (`TRUST_PROXY_HEADERS=false`, empty `PROXY_HEADER_ORDER`, `TRUSTED_PROXY_IPS` peer validation, rightmost XFF hop via `TRUSTED_PROXY_HOPS`). Verified in `test_auth_hardening.py` against spoofed XFF, `CF-Connecting-IP`, and `True-Client-IP`. | **PASSED** |
+| **Proxy Trust & Anti-Spoofing** | Uvicorn and SlowAPI must not blindly trust forwarding headers (`RENDER=true` alone must not opt in). | Fail-closed defaults (`TRUST_PROXY_HEADERS=false`, empty `TRUSTED_PROXY_IPS` and `FORWARDED_ALLOW_IPS` both fail closed, empty `PROXY_HEADER_ORDER`, rightmost XFF hop via `TRUSTED_PROXY_HOPS`). Verified in `test_auth_hardening.py` including Uvicorn `ProxyHeadersMiddleware` ASGI checks. | **PASSED** |
 | **External AI Resilience** | External API failures or timeouts must not crash the service. | Retry backoff with exponential delays (3 attempts) implemented in `backend/ai/provider.py`. | **PASSED** |
 | **Production Mock AI Prohibition** | Production must never silently fabricate financial advice with Mock LLM. | Enforced in `backend/ai/provider.py`. If `ENVIRONMENT=production` or `RENDER=true`, missing keys or `MOCK_AI=true` raises fatal error. | **PASSED** |
 | **Multi-Tenant User Isolation** | Strict IDOR defense across all resources. | Audited and verified in `test_phase12_auth_security.py`. Every query enforces `user_id == current_user.id`. | **PASSED** |
@@ -45,8 +45,8 @@
    - While exponential retries and error boundaries protect the application process, high latency from external Gemini/OpenAI servers can cause copilot response delays.
    - *Recommendation*: Monitor `/ai/chat` endpoint latency in staging and configure alerts for upstream 503/429 status codes.
 2. **Reverse Proxy IP Trust Configuration**:
-   - Forwarding headers are ignored by default (`TRUST_PROXY_HEADERS=false`, `PROXY_HEADER_ORDER=""`), even when `RENDER=true`.
-   - *Recommendation*: Inspect actual Render proxy headers in staging before enabling `TRUST_PROXY_HEADERS=true`, `TRUSTED_PROXY_IPS`, or `PROXY_HEADER_ORDER`, and keep `WEB_CONCURRENCY=1` unless SlowAPI uses shared storage (e.g., Redis).
+   - Forwarding headers are ignored by default (`TRUST_PROXY_HEADERS=false`, `TRUSTED_PROXY_IPS=""`, `FORWARDED_ALLOW_IPS=""`, `PROXY_HEADER_ORDER=""`), even when `RENDER=true`. Empty/invalid allowlists fail closed.
+   - *Recommendation*: Inspect actual Render proxy topology live before configuring `TRUSTED_PROXY_IPS`, `TRUST_PROXY_HEADERS=true`, or `PROXY_HEADER_ORDER`, and keep `WEB_CONCURRENCY=1` unless SlowAPI uses shared storage (e.g., Redis).
 3. **Database SSL Connection Mode**:
    - Supabase requires SSL encryption. Always include `?sslmode=require` in production `DATABASE_URL`.
 

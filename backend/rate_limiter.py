@@ -6,10 +6,12 @@ Uses SlowAPI (in-memory storage by default) to protect sensitive endpoints
 Security design:
 1. Fail-closed proxy-header trust:
    - Forwarding headers are IGNORED by default (even when RENDER=true).
-   - Headers are inspected ONLY when TRUST_PROXY_HEADERS=true is explicitly set.
-   - If TRUSTED_PROXY_IPS is configured (comma-separated IPs/CIDRs), the direct
-     TCP peer (request.client.host) MUST match a trusted proxy; otherwise all
-     forwarding headers are ignored so direct clients cannot spoof them.
+   - Headers are inspected ONLY when BOTH TRUST_PROXY_HEADERS=true AND a valid
+     non-empty TRUSTED_PROXY_IPS allowlist (comma-separated IPs/CIDRs) are configured.
+   - An empty, whitespace-only, or invalid TRUSTED_PROXY_IPS allowlist fails closed.
+   - The direct TCP peer (request.client.host) MUST match a network in
+     TRUSTED_PROXY_IPS; otherwise all forwarding headers are ignored so direct
+     clients cannot spoof them.
 2. Verified edge headers vs. X-Forwarded-For:
    - PROXY_HEADER_ORDER defaults to empty (""). Edge headers like CF-Connecting-IP
      and True-Client-IP are NOT trusted unless explicitly listed in PROXY_HEADER_ORDER
@@ -59,7 +61,7 @@ def get_trusted_proxy_hops() -> int:
 
 
 def get_trusted_proxy_networks() -> list[ipaddress._BaseNetwork]:
-    """Optional comma-separated allowlist of trusted proxy IPs or CIDRs."""
+    """Comma-separated allowlist of trusted proxy IPs or CIDRs (empty fails closed)."""
     raw = os.getenv("TRUSTED_PROXY_IPS", "")
     networks = []
     for entry in raw.split(","):
@@ -82,10 +84,10 @@ def _is_valid_ip(value: str) -> str | None:
 
 
 def _is_trusted_proxy_peer(client_host: str | None) -> bool:
-    """Verify request.client.host belongs to TRUSTED_PROXY_IPS when configured."""
+    """Verify request.client.host belongs to the configured TRUSTED_PROXY_IPS allowlist."""
     networks = get_trusted_proxy_networks()
     if not networks:
-        return True
+        return False
     if not client_host:
         return False
     try:

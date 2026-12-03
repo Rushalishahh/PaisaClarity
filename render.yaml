@@ -11,7 +11,7 @@ services:
     buildCommand: "pip install -r requirements.txt"
     # Single worker by default because SlowAPI uses process-local in-memory counters.
     # Scaling WEB_CONCURRENCY > 1 requires shared rate-limit storage (e.g. Redis).
-    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-}\""
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
@@ -30,11 +30,17 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      # Fail-closed proxy trust: keep false until Render proxy topology and edge header
-      # stripping are live-verified. Set TRUST_PROXY_HEADERS=true (and TRUSTED_PROXY_IPS /
-      # PROXY_HEADER_ORDER only if upstream proxy strips client-supplied headers).
+      # Fail-closed proxy trust: keep false and allowlists empty until Render proxy
+      # topology and edge header stripping are live-verified. Both TRUST_PROXY_HEADERS=true
+      # and a valid TRUSTED_PROXY_IPS allowlist are required before inspecting forwarding
+      # headers. Keep FORWARDED_ALLOW_IPS empty so Uvicorn does not rewrite client IPs
+      # before SlowAPI checks request.client.host unless explicitly verified.
       - key: TRUST_PROXY_HEADERS
         value: "false"
+      - key: TRUSTED_PROXY_IPS
+        value: ""
+      - key: FORWARDED_ALLOW_IPS
+        value: ""
       - key: PROXY_HEADER_ORDER
         value: ""
       - key: TRUSTED_PROXY_HOPS
