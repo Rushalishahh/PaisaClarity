@@ -1,6 +1,7 @@
 # PaisaClarity — Privacy-First Personal Finance Assistant & AI Copilot
 
-[![Backend Tests](https://img.shields.io/badge/pytest-154%20passed-brightgreen.svg)](docs/release-readiness.md)
+[![Backend Tests](https://img.shields.io/badge/pytest-163%20passed-brightgreen.svg)](docs/release-readiness.md)
+[![Backend Coverage](https://img.shields.io/badge/coverage-83%25%20CI-brightgreen.svg)](docs/release-readiness.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
 [![Browser E2E](https://img.shields.io/badge/playwright-12%20flows%20passed-success.svg)](docs/e2e-test-results.md)
 [![Frontend Quality](https://img.shields.io/badge/eslint-0%20errors-brightgreen.svg)](docs/release-readiness.md)
@@ -16,7 +17,7 @@ Unlike traditional trackers that demand open banking credentials or store privat
 ## Deployment & Staging Status
 
 > [!NOTE]
-> **Deployment Readiness Baseline**: All backend APIs, PostgreSQL migrations, frontend production builds, and Playwright browser suites have been validated locally and against disposable PostgreSQL 18.6 clusters. Live deployment to public cloud hosts (Render / Vercel / Supabase) is fully prepared and runbook-documented, pending explicit production release approval.
+> **Deployment & Verification Status**: Backend APIs, Alembic PostgreSQL migrations, frontend production builds, GitHub Actions CI, and Playwright browser flows have been validated locally and on CI runners. **Live production Render/Vercel deployment of Phases 5–13, live AI provider API calls (`GEMINI_API_KEY` / `OPENAI_API_KEY`), Render proxy-header behavior, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
 
 ---
 
@@ -70,23 +71,23 @@ For complete technical specifications, see [docs/architecture.md](docs/architect
 
 ## Database Architecture & Design
 
-PaisaClarity models a complete personal finance ecosystem across **15 relational tables** and **81 covering indexes**:
+PaisaClarity models a complete personal finance ecosystem across **15 domain tables** (plus Alembic's `alembic_version` tracking table) and **81 covering indexes**:
 
 1. `users`: Identity, bcrypt credentials, and profile state.
 2. `statements`: Ingested bank statement metadata and in-memory analysis summaries.
-3. `financial_accounts`: Verified bank, credit, cash, and placeholder accounts with calculated balances.
-4. `categories`: Hierarchical and user-defined transaction categories with display preferences.
-5. `transactions`: Normalized financial entries with `Decimal(14, 2)` monetary values, transfer links, and deduplication keys.
+3. `financial_accounts`: Verified bank, credit, cash, and placeholder accounts with `opening_balance` (verified balances are computed dynamically).
+4. `categories`: System and user-defined transaction categories with display preferences.
+5. `transactions`: Normalized financial entries with `Numeric(14, 2)` monetary values, transfer links, and deduplication metadata.
 6. `budgets`: Monthly budget limits and warning thresholds.
-7. `budget_categories`: Per-category spending caps.
+7. `budget_allocations`: Per-category spending caps linked to monthly budgets.
 8. `savings_goals`: Target savings projects, milestones, and target completion dates.
 9. `savings_contributions`: Sinking fund deposits and withdrawals.
 10. `recurring_payments`: Auto-detected recurring bills, subscriptions, and SIP frequencies.
 11. `financial_alerts`: System-generated warnings, threshold notifications, and dismissal state.
 12. `ai_conversations`: Multi-turn chat sessions bound to authenticated users.
 13. `ai_messages`: Structured conversation history including assistant tool calls and responses.
-14. `investments`: Portfolio asset entries (mutual funds, stocks, insurance policies).
-15. `alembic_version`: Database migration tracking with ANSI-compliant boolean expressions.
+14. `categorization_rules`: User-defined merchant/description categorization rules learned from overrides.
+15. `investments`: Portfolio asset entries (mutual funds, stocks, insurance policies).
 
 ---
 
@@ -109,9 +110,9 @@ PaisaClarity enforces a multi-tier testing strategy covering unit, integration, 
 ========================================================================================
 Test Suite                               Scope / Engine                 Result
 ========================================================================================
-Backend Pytest Suite                     154 unit & feature tests       154 / 154 PASSED (0 failures)
+Backend Pytest Suite                     163 unit & feature tests       163 / 163 PASSED (83% CI coverage)
 PostgreSQL Integration Tests             PostgreSQL 18.6 disposable     10 / 10 PASSED (0 drift)
-Playwright Browser E2E Suite             Chromium Headless (12 flows)   12 / 12 PASSED (9.6s)
+Playwright Browser E2E Suite             Chromium Headless (12 flows)   12 / 12 flows PASSED (1 E2E spec)
 Frontend Unit Tests                      Node test runner               5 / 5 PASSED
 Frontend Code Quality                    ESLint                         0 errors, 0 warnings
 Frontend Production Build                Vite 8 / Rolldown              PASSED (all chunks < 400 kB)
@@ -120,7 +121,7 @@ Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks*: The above figures represent synthetic regression suites executed in isolated environments. Real-world execution times may vary depending on network latency to external AI providers.
+*Note on Benchmarks & Live Verification*: Backend tests use isolated SQLite in-memory databases and the deterministic offline `MockLLMProvider` (`83%` statement coverage measured on GitHub Actions Python 3.11 runner at commit `c9172f6`, expanded to 163 tests locally). Live external AI provider APIs (`GeminiProvider` / `OpenAICompatibleProvider`) and Render/Vercel production proxy headers have not yet been live-tested in production.
 
 ---
 
@@ -178,15 +179,16 @@ Frontend will be live at `http://localhost:5173`.
 
 ### 3. Running Test Suites
 ```bash
-# Backend pytest suite (154 tests)
+# Backend pytest suite (from backend/)
 cd backend
-pytest -q
+python -m pytest -q
 
-# PostgreSQL integration suite (requires local Postgres service)
-python scripts/test_postgresql_integration.py
+# PostgreSQL integration suite (run from repo root; requires local Postgres binaries/service)
+cd ..
+python backend/scripts/test_postgresql_integration.py
 
 # Frontend lint, unit tests, and production build
-cd ../frontend-react
+cd frontend-react
 npm run lint
 npm test -- --run
 npm run build
@@ -210,8 +212,13 @@ npx playwright test
 | `DB_POOL_SIZE` | SQLAlchemy connection pool size | `10` |
 | `DB_MAX_OVERFLOW` | SQLAlchemy maximum overflow connections | `20` |
 | `DB_POOL_RECYCLE` | Stale connection recycling period (seconds) | `300` |
-| `GEMINI_API_KEY` | Google Gemini API key for AI Copilot | Optional in dev, required in prod |
-| `RATE_LIMIT_AI_CHAT` | Throttling limit for AI Copilot | `20/minute` |
+| `GEMINI_API_KEY` | Google Gemini API key for AI Copilot | Optional in dev, required in prod (unless `OPENAI_API_KEY` set) |
+| `RATE_LIMIT_AI_CHAT` | Throttling limit for AI Copilot | `15/minute` |
+| `WEB_CONCURRENCY` | Uvicorn worker count (`1` required for in-memory SlowAPI) | `1` |
+| `TRUST_PROXY_HEADERS` | Opt-in forwarding header inspection (`false` default; not auto-enabled on Render) | `false` |
+| `PROXY_HEADER_ORDER` | Optional edge headers (set only when upstream proxy strips client copies) | `""` (empty) |
+| `TRUSTED_PROXY_IPS` | Optional comma-separated trusted proxy IPs/CIDRs | `""` (empty) |
+| `TRUSTED_PROXY_HOPS` | Trusted reverse-proxy hop count from right of `X-Forwarded-For` | `1` |
 
 ### Frontend (`frontend-react/.env`)
 | Variable | Description | Default / Example |
@@ -258,4 +265,4 @@ npx playwright test
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+No repository `LICENSE` file has been added yet. Licensing terms are pending repository owner selection.

@@ -1,26 +1,28 @@
-"""Rate limiting module for PaisaClarity authentication endpoints.
+"""Rate limiting module for PaisaClarity authentication and AI endpoints.
 
-Uses SlowAPI to protect sensitive endpoints (/auth/login and /auth/signup) against
-brute-force attacks and credential stuffing.
+Uses SlowAPI (in-memory storage by default) to protect sensitive endpoints
+(/auth/login, /auth/signup, /ai/chat) against brute-force attacks and abuse.
 
 Security design:
-1. Safe IP detection:
-   - When running on Render (RENDER env var set) or when TRUST_PROXY_HEADERS=true,
-     inspect trusted headers (CF-Connecting-IP, True-Client-IP) first because Cloudflare
-     strips and sets them, making them unforgeable by clients.
-   - If relying on X-Forwarded-For, take the rightmost / nearest hop (hops[-1]).
-     Render appends the real incoming client IP to any existing X-Forwarded-For header,
-     so the leftmost entry could be forged by an attacker.
-   - In local development and tests (when neither RENDER nor TRUST_PROXY_HEADERS is set),
-     always fall back to request.client.host so attackers cannot spoof IP headers.
-2. Dynamic configuration:
-   - RATE_LIMIT_LOGIN (default: "10/minute")
-   - RATE_LIMIT_SIGNUP (default: "5/minute")
-   - RATE_LIMIT_ENABLED (default: "true")
-   - PROXY_HEADER_ORDER (default: "cf-connecting-ip,true-client-ip")
-   - TRUST_PROXY_HEADERS (default: "false")
+1. Fail-closed proxy-header trust:
+   - Forwarding headers are IGNORED by default (even when RENDER=true).
+   - Headers are inspected ONLY when TRUST_PROXY_HEADERS=true is explicitly set.
+   - If TRUSTED_PROXY_IPS is configured (comma-separated IPs/CIDRs), the direct
+     TCP peer (request.client.host) MUST match a trusted proxy; otherwise all
+     forwarding headers are ignored so direct clients cannot spoof them.
+2. Verified edge headers vs. X-Forwarded-For:
+   - PROXY_HEADER_ORDER defaults to empty (""). Edge headers like CF-Connecting-IP
+     and True-Client-IP are NOT trusted unless explicitly listed in PROXY_HEADER_ORDER
+     after verifying that upstream infrastructure strips client-supplied copies.
+   - X-Forwarded-For is parsed from the right using TRUSTED_PROXY_HOPS (default 1),
+     never from the leftmost entry, and all extracted values are validated as IPs.
+3. Single-worker deployment default:
+   - SlowAPI's default storage is process-local memory. Production deployments must
+     run 1 worker (WEB_CONCURRENCY=1) unless configured with a shared backend
+     such as Redis.
 """
 
+import ipaddress
 import os
 from fastapi import Request
 from starlette.responses import JSONResponse
@@ -29,58 +31,99 @@ from slowapi.errors import RateLimitExceeded
 
 
 def should_trust_proxy_headers() -> bool:
-    """Only trust reverse-proxy headers (like CF-Connecting-IP or X-Forwarded-For)
-    when explicitly running in production on Render (RENDER env var set) or when
-    TRUST_PROXY_HEADERS is explicitly set to true.
-    In local development and tests, using request.client.host prevents spoofing."""
-    if os.getenv("RENDER"):
-        return True
+    """Trust reverse-proxy forwarding headers ONLY when explicitly enabled.
+
+    Does NOT automatically enable trust based on RENDER=true.
+    """
     return os.getenv("TRUST_PROXY_HEADERS", "").strip().lower() in ("true", "1", "yes")
 
 
 def get_proxy_header_order() -> list[str]:
-    """Comma-separated list of headers to inspect in priority order.
-    Defaults to 'cf-connecting-ip,true-client-ip'."""
-    raw = os.getenv("PROXY_HEADER_ORDER", "cf-connecting-ip,true-client-ip")
+    """Comma-separated list of edge headers to inspect in priority order.
+
+    Defaults to empty ('') so headers like CF-Connecting-IP or True-Client-IP
+    are not trusted unless explicitly opted in for verified proxy infrastructure.
+    """
+    raw = os.getenv("PROXY_HEADER_ORDER", "")
     return [h.strip().lower() for h in raw.split(",") if h.strip()]
 
 
+def get_trusted_proxy_hops() -> int:
+    """Number of trusted reverse-proxy hops appending to X-Forwarded-For (default 1)."""
+    raw = os.getenv("TRUSTED_PROXY_HOPS", "1").strip()
+    try:
+        hops = int(raw)
+        return hops if hops >= 1 else 1
+    except ValueError:
+        return 1
+
+
+def get_trusted_proxy_networks() -> list[ipaddress._BaseNetwork]:
+    """Optional comma-separated allowlist of trusted proxy IPs or CIDRs."""
+    raw = os.getenv("TRUSTED_PROXY_IPS", "")
+    networks = []
+    for entry in raw.split(","):
+        cleaned = entry.strip()
+        if not cleaned:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(cleaned, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def _is_valid_ip(value: str) -> str | None:
+    """Return normalized IP string if valid IPv4/IPv6 address, else None."""
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
+def _is_trusted_proxy_peer(client_host: str | None) -> bool:
+    """Verify request.client.host belongs to TRUSTED_PROXY_IPS when configured."""
+    networks = get_trusted_proxy_networks()
+    if not networks:
+        return True
+    if not client_host:
+        return False
+    try:
+        peer_ip = ipaddress.ip_address(client_host.strip())
+    except ValueError:
+        return False
+    return any(peer_ip in net for net in networks)
+
+
 def get_client_ip(request: Request) -> str:
-    """Extract client IP safely for rate limiting.
+    """Extract client IP safely for rate limiting without allowing header spoofing."""
+    socket_ip = request.client.host if (request.client and request.client.host) else "127.0.0.1"
 
-    Render's load balancer appends client IPs to X-Forwarded-For rather than stripping it,
-    which means the leftmost entry could be client-forged.
-    To prevent spoofing:
-    1. If not in a trusted proxy environment (local dev/tests), return request.client.host.
-    2. Cloudflare sets CF-Connecting-IP / True-Client-IP, which are not client-forgeable.
-       We inspect those first.
-    3. If falling back to X-Forwarded-For, take the rightmost hop (hops[-1]).
-    4. Fall back to request.client.host, then '127.0.0.1'.
-    """
     if not should_trust_proxy_headers():
-        if request.client and request.client.host:
-            return request.client.host
-        return "127.0.0.1"
+        return socket_ip
 
-    # 1. Check configured trusted proxy headers
+    if not _is_trusted_proxy_peer(socket_ip):
+        return socket_ip
+
+    # 1. Inspect explicitly opted-in edge headers (empty by default)
     for header in get_proxy_header_order():
         val = request.headers.get(header)
         if val and val.strip():
-            # If comma-separated, take the first entry
-            return val.split(",")[0].strip()
+            candidate = _is_valid_ip(val.split(",")[0].strip())
+            if candidate:
+                return candidate
 
-    # 2. Check X-Forwarded-For: take rightmost entry, never leftmost
+    # 2. Inspect X-Forwarded-For from the right according to TRUSTED_PROXY_HOPS
     xff = request.headers.get("x-forwarded-for")
     if xff and xff.strip():
-        hops = [ip.strip() for ip in xff.split(",") if ip.strip()]
-        if hops:
-            return hops[-1]
+        raw_hops = [ip.strip() for ip in xff.split(",") if ip.strip()]
+        trusted_hops = get_trusted_proxy_hops()
+        if len(raw_hops) >= trusted_hops:
+            candidate = _is_valid_ip(raw_hops[-trusted_hops])
+            if candidate:
+                return candidate
 
-    # 3. Direct socket IP
-    if request.client and request.client.host:
-        return request.client.host
-
-    return "127.0.0.1"
+    return socket_ip
 
 
 def get_login_rate_limit() -> str:

@@ -17,8 +17,8 @@
 | **Debug Mode** | FastAPI & Vite debug banners and stack traces disabled. | Production builds strip source maps; backend handles exceptions with sanitized generic JSON responses. | **PASSED** |
 | **Sensitive Error Suppression** | No database queries, credentials, or internal traces leaked in HTTP 500s. | Handled via custom exception handlers in `main.py` and masked database URLs in `database.py:mask_url`. | **PASSED** |
 | **File Upload Hardening** | 10 MB max size limit, empty file rejection, MIME verification, path traversal protection. | Verified in `test_phase12_upload_security.py` (5 tests passing). In-memory processing only; no temporary file writes to host disk. | **PASSED** |
-| **Rate Limiting** | Protection against brute-force and resource exhaustion. | Configured with SlowAPI across `/auth/login` (10/min), `/auth/signup` (5/min), and `/ai/chat` (20/min). | **PASSED** |
-| **Proxy Trust & Anti-Spoofing** | Uvicorn must not trust open wildcard forwarded headers; SlowAPI must prevent header rotation bypass. | Uvicorn restricted to trusted proxies (`127.0.0.1` or configured CIDR, no open wildcard `*`). Tested in `test_auth_hardening.py`: rotating XFF/CF headers fails to bypass rate limits (429 enforced). | **PASSED** |
+| **Rate Limiting** | Protection against brute-force and resource exhaustion. | Configured with SlowAPI across `/auth/login` (10/min), `/auth/signup` (5/min), and `/ai/chat` (15/min) with single-worker default (`WEB_CONCURRENCY=1`). | **PASSED** |
+| **Proxy Trust & Anti-Spoofing** | Uvicorn and SlowAPI must not blindly trust forwarding headers (`RENDER=true` alone must not opt in). | Fail-closed defaults (`TRUST_PROXY_HEADERS=false`, empty `PROXY_HEADER_ORDER`, `TRUSTED_PROXY_IPS` peer validation, rightmost XFF hop via `TRUSTED_PROXY_HOPS`). Verified in `test_auth_hardening.py` against spoofed XFF, `CF-Connecting-IP`, and `True-Client-IP`. | **PASSED** |
 | **External AI Resilience** | External API failures or timeouts must not crash the service. | Retry backoff with exponential delays (3 attempts) implemented in `backend/ai/provider.py`. | **PASSED** |
 | **Production Mock AI Prohibition** | Production must never silently fabricate financial advice with Mock LLM. | Enforced in `backend/ai/provider.py`. If `ENVIRONMENT=production` or `RENDER=true`, missing keys or `MOCK_AI=true` raises fatal error. | **PASSED** |
 | **Multi-Tenant User Isolation** | Strict IDOR defense across all resources. | Audited and verified in `test_phase12_auth_security.py`. Every query enforces `user_id == current_user.id`. | **PASSED** |
@@ -31,7 +31,7 @@
 ## 2. Dependency Vulnerability & Package Audit
 
 - **Python Backend**:
-  - `requirements.txt` pins production dependencies: `fastapi`, `uvicorn`, `sqlalchemy`, `psycopg2-binary`, `alembic`, `pydantic`, `pandas`, `openpyxl`, `pdfplumber`, `pypdf`, `bcrypt`, `pyjwt`, `httpx`, `slowapi`.
+  - `requirements.txt` pins production dependencies including `fastapi`, `uvicorn`, `sqlalchemy`, `psycopg[binary]`, `alembic`, `pydantic`, `pandas`, `openpyxl`, `pdfplumber`, `bcrypt`, `pyjwt`, `httpx`, `slowapi`.
   - Non-blocking dependency deprecation notices noted during test run (`StarletteDeprecationWarning` regarding httpx testclient, `DeprecationWarning` regarding `asyncio.iscoroutinefunction` in slowapi). These do not affect production runtime security.
 - **Node.js Frontend**:
   - `package.json` pins `react 19`, `vite 8`, `tailwindcss 4`, and `recharts 3`.
@@ -45,8 +45,8 @@
    - While exponential retries and error boundaries protect the application process, high latency from external Gemini/OpenAI servers can cause copilot response delays.
    - *Recommendation*: Monitor `/ai/chat` endpoint latency in staging and configure alerts for upstream 503/429 status codes.
 2. **Reverse Proxy IP Trust Configuration**:
-   - When deploying to Render, `TRUST_PROXY_HEADERS=true` and `PROXY_HEADER_ORDER=cf-connecting-ip,true-client-ip` must be set so rate limiting uses genuine client IPs.
-   - *Recommendation*: Verify client IP logging during staging deployment before going live.
+   - Forwarding headers are ignored by default (`TRUST_PROXY_HEADERS=false`, `PROXY_HEADER_ORDER=""`), even when `RENDER=true`.
+   - *Recommendation*: Inspect actual Render proxy headers in staging before enabling `TRUST_PROXY_HEADERS=true`, `TRUSTED_PROXY_IPS`, or `PROXY_HEADER_ORDER`, and keep `WEB_CONCURRENCY=1` unless SlowAPI uses shared storage (e.g., Redis).
 3. **Database SSL Connection Mode**:
    - Supabase requires SSL encryption. Always include `?sslmode=require` in production `DATABASE_URL`.
 

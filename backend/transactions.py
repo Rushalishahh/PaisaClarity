@@ -13,16 +13,84 @@ never logged, never shared across users, and PDF passwords are never
 stored anywhere.
 """
 
+from decimal import Decimal, ROUND_HALF_UP
 import pandas as pd
 from sqlalchemy.orm import Session
 
 from categorizer import normalize_description
-from models import Statement, Transaction
+from models import FinancialAccount, Statement, Transaction
 
 # The canonical transaction contract shared with ingest/normalizer.py.
 CANONICAL_COLUMNS = ["date", "value_date", "description", "ref_no", "amount", "type", "balance", "category"]
 
 VALID_SCOPES = ("all", "latest")
+
+
+def is_overlap_metadata(import_metadata) -> bool:
+    """Return True only when import_metadata explicitly flags a row as an overlapping duplicate."""
+    return isinstance(import_metadata, dict) and import_metadata.get("is_overlap") is True
+
+
+def is_overlap_transaction(tx: Transaction) -> bool:
+    """Return True if a Transaction ORM row is flagged as an overlapping duplicate."""
+    return is_overlap_metadata(tx.import_metadata)
+
+
+def should_contribute_to_balance(tx: Transaction) -> bool:
+    """Return True if a Transaction row should contribute to calculated account balances.
+
+    Excludes confirmed overlapping duplicate records while preserving legitimate
+    identical transactions, internal transfers, and rows with missing/null metadata.
+    """
+    return not is_overlap_transaction(tx)
+
+
+def calculate_account_balance_totals(
+    db: Session, account: FinancialAccount
+) -> tuple[Decimal | None, Decimal, Decimal]:
+    """Compute (calculated_balance, total_credits, total_debits) for an account.
+
+    - Enforces account + owner scoping (account_id and user_id).
+    - Excludes overlapping duplicate transactions (import_metadata['is_overlap'] is True)
+      while keeping original audit rows in the database.
+    - Preserves transfers and legitimate transactions with identical amounts.
+    - Returns calculated_balance=None for unreconciled/imported placeholder accounts.
+    - Uses exact Decimal arithmetic compatible with both SQLite and PostgreSQL.
+    """
+    rows = (
+        db.query(Transaction.type, Transaction.amount, Transaction.import_metadata)
+        .filter(
+            Transaction.account_id == account.id,
+            Transaction.user_id == account.user_id,
+        )
+        .all()
+    )
+
+    tot_credits = Decimal("0.00")
+    tot_debits = Decimal("0.00")
+
+    for tx_type, amount, import_metadata in rows:
+        if is_overlap_metadata(import_metadata):
+            continue
+        amt = Decimal(str(amount or "0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if tx_type == "credit":
+            tot_credits += amt
+        elif tx_type == "debit":
+            tot_debits += amt
+
+    tot_credits = tot_credits.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    tot_debits = tot_debits.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    if not account.is_reconciled or account.account_type == "imported":
+        return None, tot_credits, tot_debits
+
+    opening = (
+        Decimal(str(account.opening_balance)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if account.opening_balance is not None
+        else Decimal("0.00")
+    )
+    bal = (opening + tot_credits - tot_debits).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return bal, tot_credits, tot_debits
 
 
 def transaction_key(date_value, description, amount):
@@ -222,8 +290,7 @@ def get_user_transactions(db: Session, user_id: int, scope: str = "all", stateme
         )
         rows = []
         for tx in txs:
-            meta = tx.import_metadata or {}
-            if meta.get("is_overlap") is True:
+            if is_overlap_transaction(tx):
                 continue
             rows.append({
                 "date": tx.date.isoformat(),

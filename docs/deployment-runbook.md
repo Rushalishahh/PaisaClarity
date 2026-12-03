@@ -36,7 +36,7 @@ python -m alembic current
 ```
 Expected output:
 - If unmigrated: `(empty)` or initial revision.
-- If migrated up to Phase 11: `b2c3d4e5f6a7 (head)` or earlier revision identifier.
+- If migrated up to Phase 10+: `c3d4e5f6a7b8 (head)` or earlier revision identifier.
 
 #### 2. Inspect Target Heads and Pending Revisions
 ```bash
@@ -101,7 +101,7 @@ INFO  [alembic.runtime.migration] Running upgrade -> head
 ```bash
 python -m alembic current
 ```
-Must display the target head revision `b2c3d4e5f6a7` (or latest head).
+Must display the target head revision `c3d4e5f6a7b8` (or latest head).
 
 ---
 
@@ -110,10 +110,10 @@ Must display the target head revision `b2c3d4e5f6a7` (or latest head).
 #### 7. Execute Historical Statements Backfill
 If pre-existing uploaded statements exist in the `statements` table that have not yet been normalized into the `transactions` table:
 ```bash
-# Dry run verification first (if supported) or execute backfill script:
-python scripts/backfill_historical_accounts.py
+cd backend
+python -c "from database import SessionLocal; from backfill import backfill_statement_transactions; db = SessionLocal(); print(backfill_statement_transactions(db)); db.close()"
 ```
-*Note*: The backfill script is idempotent. It uses `source_statement_id` and `source_row_index` to guarantee zero double-counting on repeated executions.
+*Note*: `backfill_statement_transactions` is idempotent. It uses `(statement_id, source_row_index)` to guarantee zero double-counting on repeated executions.
 
 ---
 
@@ -147,12 +147,12 @@ SELECT 'ai_conversations', count(*) FROM ai_conversations;
 Verify that no duplicate statement ingestion occurred:
 ```sql
 SELECT 
-    source_statement_id, 
+    statement_id, 
     source_row_index, 
     count(*) 
 FROM transactions 
-WHERE source_statement_id IS NOT NULL 
-GROUP BY source_statement_id, source_row_index 
+WHERE statement_id IS NOT NULL 
+GROUP BY statement_id, source_row_index 
 HAVING count(*) > 1;
 ```
 *Expected result*: `0 rows returned`.
@@ -160,16 +160,23 @@ HAVING count(*) > 1;
 #### 10. Validate Account Balances & Net Worth Isolation
 Verify that placeholder accounts ("Imported Statements") do NOT leak into verified balances:
 ```sql
--- 1. Check verified accounts
-SELECT id, name, account_type, calculated_balance, is_reconciled, is_archived
+-- 1. Check verified accounts (note: calculated_balance is computed dynamically by API)
+SELECT id, name, account_type, opening_balance, is_reconciled, is_archived
 FROM financial_accounts
 WHERE is_reconciled = true AND account_type != 'imported';
 
 -- 2. Check unreconciled placeholder accounts (must be excluded from net worth)
-SELECT id, name, account_type, calculated_balance, is_reconciled
+SELECT id, name, account_type, opening_balance, is_reconciled
 FROM financial_accounts
 WHERE account_type = 'imported' OR is_reconciled = false;
 ```
+
+#### 11. Verify Client IP Identification & Rate Limiting Post-Deploy
+Because `TRUST_PROXY_HEADERS` defaults to `"false"` (fail-closed) and `WEB_CONCURRENCY` defaults to `"1"` (process-local SlowAPI memory storage):
+1. After deploying to Render staging/production, inspect incoming request headers (`request.client.host`, `X-Forwarded-For`, and whether an edge proxy strips `CF-Connecting-IP` / `True-Client-IP`).
+2. Only enable `TRUST_PROXY_HEADERS="true"` once the reverse-proxy hop count (`TRUSTED_PROXY_HOPS`) and trusted proxy peer CIDRs (`TRUSTED_PROXY_IPS`) are verified.
+3. Only populate `PROXY_HEADER_ORDER` (e.g. `cf-connecting-ip,true-client-ip`) if traffic is strictly behind Cloudflare / an edge proxy confirmed to strip client-supplied copies.
+4. Keep `WEB_CONCURRENCY=1` unless SlowAPI is configured with shared rate-limit storage (e.g., Redis).
 
 ---
 

@@ -125,72 +125,110 @@ def test_rate_limit_429_includes_cors_headers(client: TestClient):
 # Client IP Detection & Anti-Spoofing Tests
 # ---------------------------------------------------------------------------
 
-def test_client_ip_dev_ignores_proxy_headers(monkeypatch):
-    """In local development (no RENDER, TRUST_PROXY_HEADERS not set), fake proxy headers are ignored."""
-    monkeypatch.delenv("RENDER", raising=False)
+def test_client_ip_ignores_proxy_headers_by_default_even_with_render_env(monkeypatch):
+    """Forwarding headers are ignored by default, even when RENDER=true."""
     monkeypatch.delenv("TRUST_PROXY_HEADERS", raising=False)
+    monkeypatch.delenv("PROXY_HEADER_ORDER", raising=False)
+    monkeypatch.setenv("RENDER", "true")
 
     req = make_mock_request(
         headers={
             "x-forwarded-for": "1.2.3.4, 5.6.7.8",
             "cf-connecting-ip": "9.9.9.9",
+            "true-client-ip": "8.8.4.4",
         },
         client_host="127.0.0.1",
     )
     assert get_client_ip(req) == "127.0.0.1"
 
 
-def test_client_ip_render_prefers_cf_connecting_ip_over_spoofed_xff(monkeypatch):
-    """On Render (RENDER env var set), CF-Connecting-IP is trusted over spoofed X-Forwarded-For."""
-    monkeypatch.setenv("RENDER", "true")
+def test_client_ip_ignores_cf_and_true_client_ip_unless_explicitly_opted_in(monkeypatch):
+    """When TRUST_PROXY_HEADERS=true and PROXY_HEADER_ORDER is unset (default),
+    spoofed CF-Connecting-IP and True-Client-IP are ignored; rightmost valid XFF hop is used."""
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    monkeypatch.delenv("PROXY_HEADER_ORDER", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
 
-    # Attacker passes spoofed X-Forwarded-For, but Cloudflare edge sets CF-Connecting-IP
     req = make_mock_request(
         headers={
-            "x-forwarded-for": "spoofed.attacker.ip, 10.0.0.1",
-            "cf-connecting-ip": "198.51.100.22",
+            "cf-connecting-ip": "203.0.113.77",
+            "true-client-ip": "203.0.113.88",
+            "x-forwarded-for": "198.51.100.1, 198.51.100.22",
         },
         client_host="10.0.0.1",
     )
     assert get_client_ip(req) == "198.51.100.22"
 
 
-def test_client_ip_render_uses_rightmost_xff_hop_when_no_cf_header(monkeypatch):
-    """When no Cloudflare header is present on Render, take the rightmost XFF hop (not leftmost)."""
-    monkeypatch.setenv("RENDER", "true")
+def test_client_ip_untrusted_direct_peer_cannot_spoof_when_trusted_proxy_ips_set(monkeypatch):
+    """Direct requests from peers outside TRUSTED_PROXY_IPS cannot spoof any forwarding header."""
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "127.0.0.1,10.0.0.0/8")
+    monkeypatch.setenv("PROXY_HEADER_ORDER", "cf-connecting-ip,true-client-ip")
 
-    # Render load balancer appends real client IP at the end of incoming XFF
     req = make_mock_request(
         headers={
-            "x-forwarded-for": "spoofed.leftmost.ip, real.client.ip",
+            "x-forwarded-for": "1.2.3.4",
+            "cf-connecting-ip": "5.6.7.8",
+            "true-client-ip": "9.9.9.9",
+        },
+        client_host="203.0.113.99",
+    )
+    assert get_client_ip(req) == "203.0.113.99"
+
+
+def test_client_ip_verified_cloudflare_edge_and_trusted_proxy_peer(monkeypatch):
+    """When peer is in TRUSTED_PROXY_IPS and PROXY_HEADER_ORDER is opted in,
+    CF-Connecting-IP / True-Client-IP are accepted and spoofed leftmost XFF is ignored."""
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "10.0.0.0/8")
+    monkeypatch.setenv("PROXY_HEADER_ORDER", "cf-connecting-ip,true-client-ip")
+
+    req = make_mock_request(
+        headers={
+            "x-forwarded-for": "198.51.100.1, 10.0.0.1",
+            "cf-connecting-ip": "198.51.100.22",
+            "true-client-ip": "198.51.100.23",
         },
         client_host="10.0.0.1",
     )
-    assert get_client_ip(req) == "real.client.ip"
+    assert get_client_ip(req) == "198.51.100.22"
+
+    # Non-IP garbage header is rejected and falls back safely
+    req_invalid = make_mock_request(
+        headers={
+            "cf-connecting-ip": "not-an-ip",
+            "true-client-ip": "198.51.100.23",
+        },
+        client_host="10.0.0.1",
+    )
+    assert get_client_ip(req_invalid) == "198.51.100.23"
 
 
-def test_client_ip_custom_header_order(monkeypatch):
-    """Configurable PROXY_HEADER_ORDER allows prioritizing custom reverse proxy headers."""
-    monkeypatch.setenv("RENDER", "true")
-    monkeypatch.setenv("PROXY_HEADER_ORDER", "x-custom-real-ip,cf-connecting-ip")
+def test_client_ip_multi_hop_xff_topology(monkeypatch):
+    """TRUSTED_PROXY_HOPS selects the exact proxy-observed hop from the right."""
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
+    monkeypatch.setenv("TRUSTED_PROXY_HOPS", "2")
+    monkeypatch.delenv("PROXY_HEADER_ORDER", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
 
     req = make_mock_request(
         headers={
-            "x-custom-real-ip": "203.0.113.88",
-            "cf-connecting-ip": "198.51.100.22",
+            "x-forwarded-for": "1.1.1.1, 198.51.100.44, 10.10.0.2",
         },
+        client_host="10.10.0.3",
     )
-    assert get_client_ip(req) == "203.0.113.88"
+    assert get_client_ip(req) == "198.51.100.44"
 
 
-def test_login_rate_limiting_cannot_be_bypassed_by_rotating_spoofed_headers(client: TestClient, monkeypatch):
-    """When proxy headers are untrusted, an attacker rotating X-Forwarded-For or CF-Connecting-IP headers
-    cannot bypass rate limiting — they are still throttled based on socket connection."""
-    monkeypatch.delenv("RENDER", raising=False)
+def test_login_rate_limiting_blocks_spoofed_multiple_headers_with_render_set(client: TestClient, monkeypatch):
+    """Rotating spoofed X-Forwarded-For, CF-Connecting-IP, and True-Client-IP together
+    cannot bypass login rate limiting when TRUST_PROXY_HEADERS is not enabled (even if RENDER=true)."""
+    monkeypatch.setenv("RENDER", "true")
     monkeypatch.delenv("TRUST_PROXY_HEADERS", raising=False)
+    monkeypatch.delenv("PROXY_HEADER_ORDER", raising=False)
     limiter.reset()
 
-    # 10 login attempts with spoofed rotating headers
     for i in range(10):
         resp = client.post(
             "/auth/login",
@@ -198,47 +236,51 @@ def test_login_rate_limiting_cannot_be_bypassed_by_rotating_spoofed_headers(clie
             headers={
                 "X-Forwarded-For": f"198.51.100.{i}",
                 "CF-Connecting-IP": f"203.0.113.{i}",
+                "True-Client-IP": f"192.0.2.{i}",
             },
         )
         assert resp.status_code == 401, f"Attempt {i+1} should return 401, got {resp.status_code}"
 
-    # 11th attempt with another spoofed header MUST return 429 Rate Limit Exceeded
     resp_blocked = client.post(
         "/auth/login",
         json={"email": "target@example.com", "password": "WrongPassword123!"},
         headers={
             "X-Forwarded-For": "198.51.100.99",
             "CF-Connecting-IP": "203.0.113.99",
+            "True-Client-IP": "192.0.2.99",
         },
     )
     assert resp_blocked.status_code == 429
     assert "Rate limit exceeded" in resp_blocked.json()["detail"]
 
 
-def test_login_rate_limiting_on_render_blocks_leftmost_xff_rotation(client: TestClient, monkeypatch):
-    """On Render (RENDER=true), an attacker rotating leftmost XFF hops while the real incoming IP
-    (rightmost hop appended by load balancer) is constant cannot bypass rate limiting."""
-    monkeypatch.setenv("RENDER", "true")
+def test_login_rate_limiting_blocks_spoofed_cf_and_leftmost_xff_when_proxy_trusted(client: TestClient, monkeypatch):
+    """When TRUST_PROXY_HEADERS=true without opted-in edge headers, rotating spoofed
+    CF-Connecting-IP, True-Client-IP, and leftmost XFF hops cannot bypass rate limiting."""
+    monkeypatch.setenv("TRUST_PROXY_HEADERS", "true")
     monkeypatch.delenv("PROXY_HEADER_ORDER", raising=False)
+    monkeypatch.delenv("TRUSTED_PROXY_IPS", raising=False)
     limiter.reset()
 
-    # 10 login attempts where attacker rotates leftmost hop, but proxy appended '198.51.100.55'
     for i in range(10):
         resp = client.post(
             "/auth/login",
             json={"email": "target@example.com", "password": "WrongPassword123!"},
             headers={
-                "X-Forwarded-For": f"spoofed.client.{i}, 198.51.100.55",
+                "CF-Connecting-IP": f"203.0.113.{i}",
+                "True-Client-IP": f"192.0.2.{i}",
+                "X-Forwarded-For": f"198.51.100.{i}, 198.51.100.55",
             },
         )
         assert resp.status_code == 401
 
-    # 11th attempt with new spoofed leftmost IP is still recognized as 198.51.100.55 and blocked
     resp_blocked = client.post(
         "/auth/login",
         json={"email": "target@example.com", "password": "WrongPassword123!"},
         headers={
-            "X-Forwarded-For": "another.spoofed.ip, 198.51.100.55",
+            "CF-Connecting-IP": "203.0.113.200",
+            "True-Client-IP": "192.0.2.200",
+            "X-Forwarded-For": "198.51.100.200, 198.51.100.55",
         },
     )
     assert resp_blocked.status_code == 429

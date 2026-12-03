@@ -1,5 +1,6 @@
 """Account management API routes for PaisaClarity (Phase 6)."""
 
+from collections import Counter
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from auth_dependency import get_current_user
 from database import get_db
 from models import User, FinancialAccount, Transaction
+from transactions import calculate_account_balance_totals, is_overlap_transaction, should_contribute_to_balance
 from schemas import (
     AccountCreate,
     AccountUpdate,
@@ -19,33 +21,13 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 
 def _compute_calculated_balance(db: Session, account: FinancialAccount) -> Decimal | None:
-    """Calculate account balance from opening balance and transactions.
-    
-    Returns None for imported/unreconciled accounts to prevent presenting
-    unverified data as accurate balance.
-    """
-    if not account.is_reconciled or account.account_type == "imported":
-        return None
+    """Calculate account balance from opening balance and balance-eligible transactions.
 
-    # Calculate sum of credits and debits for this account
-    credit_sum = (
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(
-            Transaction.account_id == account.id,
-            Transaction.type == "credit",
-        )
-        .scalar()
-    )
-    debit_sum = (
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(
-            Transaction.account_id == account.id,
-            Transaction.type == "debit",
-        )
-        .scalar()
-    )
-    opening = account.opening_balance if account.opening_balance is not None else Decimal("0.00")
-    return Decimal(str(opening)) + Decimal(str(credit_sum)) - Decimal(str(debit_sum))
+    Returns None for imported/unreconciled accounts to prevent presenting
+    unverified data as accurate balance. Excludes overlapping duplicate transactions.
+    """
+    bal, _, _ = calculate_account_balance_totals(db, account)
+    return bal
 
 
 def _account_to_response(db: Session, account: FinancialAccount) -> AccountResponse:
@@ -242,29 +224,33 @@ def reconcile_account(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot merge an account into itself")
 
         # Query existing transactions in target account to prevent double counting
+        # while preserving legitimate identical transactions via multiset counting.
         target_txs = (
             db.query(Transaction)
             .filter(Transaction.account_id == target.id, Transaction.user_id == current_user.id)
             .all()
         )
-        target_keys = {
+        target_key_counts = Counter(
             (t.date, t.transaction_key, t.amount, t.type)
             for t in target_txs
-            if not (t.import_metadata or {}).get("is_overlap")
-        }
+            if should_contribute_to_balance(t)
+        )
 
         source_txs = (
             db.query(Transaction)
             .filter(Transaction.account_id == account.id, Transaction.user_id == current_user.id)
+            .order_by(Transaction.date.asc(), Transaction.id.asc())
             .all()
         )
         for s_tx in source_txs:
-            s_key = (s_tx.date, s_tx.transaction_key, s_tx.amount, s_tx.type)
-            if s_key in target_keys:
-                meta = dict(s_tx.import_metadata or {})
-                meta["is_overlap"] = True
-                meta["merged_duplicate"] = True
-                s_tx.import_metadata = meta
+            if not is_overlap_transaction(s_tx):
+                s_key = (s_tx.date, s_tx.transaction_key, s_tx.amount, s_tx.type)
+                if target_key_counts[s_key] > 0:
+                    target_key_counts[s_key] -= 1
+                    meta = dict(s_tx.import_metadata) if isinstance(s_tx.import_metadata, dict) else {}
+                    meta["is_overlap"] = True
+                    meta["merged_duplicate"] = True
+                    s_tx.import_metadata = meta
             s_tx.account_id = target.id
 
         # Archive the source imported account

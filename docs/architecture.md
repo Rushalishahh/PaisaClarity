@@ -38,12 +38,12 @@ flowchart TD
 
 ### B. Backend API Tier (FastAPI + Python 3.11)
 - **Web Framework**: FastAPI with Pydantic v2 data models for input validation.
-- **Application Server**: Uvicorn with multi-worker support, proxy headers handling, and liveness (`/health`) / readiness (`/health/ready`) probes.
+- **Application Server**: Uvicorn with single-worker default (`WEB_CONCURRENCY=1` for process-local SlowAPI counters; configurable for shared storage), fail-closed proxy-header trust, and liveness (`/health`) / readiness (`/health/ready`) probes.
 - **Rate Limiting**: SlowAPI token-bucket rate limiter enforcing throttling on authentication and AI chat endpoints.
 - **Error Handling**: Masked error responses to prevent leaking stack traces, table definitions, or database connection strings.
 
 ### C. Data Persistence Tier (PostgreSQL + SQLAlchemy 2.0 + Alembic)
-- **Relational Schema**: 15 normalized tables with 81 covering indexes.
+- **Relational Schema**: 15 domain tables (plus `alembic_version`) with 81 covering indexes.
 - **Precision Monetary Arithmetic**: Exact `Numeric(14, 2)` / Python `Decimal` across all transactions, budgets, goals, and balances.
 - **Connection Management**: SQLAlchemy connection pool with pre-ping validation, automatic stale connection recycling (300s), and configurable pool limits.
 - **Migration Engine**: Alembic with cross-compatible ANSI SQL boolean defaults (`true`/`false`).

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from auth_dependency import get_current_user
 from database import get_db
 from models import User, FinancialAccount, Transaction
+from transactions import calculate_account_balance_totals
 from schemas import (
     CashFlowAnalysisResponse,
     CashFlowMonthly,
@@ -23,32 +24,8 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
 def _compute_account_balance(db: Session, account: FinancialAccount) -> tuple[Decimal | None, Decimal, Decimal]:
-    """Calculate verified account balance and movements."""
-    credit_sum = (
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(
-            Transaction.account_id == account.id,
-            Transaction.type == "credit",
-        )
-        .scalar()
-    )
-    debit_sum = (
-        db.query(func.coalesce(func.sum(Transaction.amount), 0))
-        .filter(
-            Transaction.account_id == account.id,
-            Transaction.type == "debit",
-        )
-        .scalar()
-    )
-    tot_credits = Decimal(str(credit_sum)).quantize(Decimal("0.01"))
-    tot_debits = Decimal(str(debit_sum)).quantize(Decimal("0.01"))
-
-    if not account.is_reconciled or account.account_type == "imported":
-        return None, tot_credits, tot_debits
-
-    opening = account.opening_balance if account.opening_balance is not None else Decimal("0.00")
-    bal = Decimal(str(opening)) + tot_credits - tot_debits
-    return bal.quantize(Decimal("0.01")), tot_credits, tot_debits
+    """Calculate verified account balance and movements, excluding overlapping duplicates."""
+    return calculate_account_balance_totals(db, account)
 
 
 @router.get("/cash-flow", response_model=CashFlowAnalysisResponse)
