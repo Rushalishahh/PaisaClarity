@@ -93,7 +93,7 @@ export default function UploadStatement({ onImported, embedded = false }) {
     setError(null)
     try {
       const result = await api('/upload-statement/preview', { method: 'POST', body: buildForm() })
-      setPassword('')
+      // Keep verified PDF password in state so Confirm & analyze can send it to POST /upload-statement
       setPasswordFor(null)
       setPreview(result)
     } catch (err) {

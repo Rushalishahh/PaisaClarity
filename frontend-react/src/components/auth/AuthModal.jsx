@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
+import { useDialogAccessibility } from '../../utils/dialogA11y'
 import BrandMark from '../BrandMark'
 import AuthForm from './AuthForm'
 
@@ -9,19 +10,13 @@ export default function AuthModal({
   onSwitchMode,
   onSuccess,
 }) {
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose?.()
-    }
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = prevOverflow
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open, onClose])
+  const dialogRef = useRef(null)
+  useDialogAccessibility({
+    open,
+    containerRef: dialogRef,
+    onClose,
+    lockScroll: true,
+  })
 
   if (!open) return null
 
@@ -37,7 +32,11 @@ export default function AuthModal({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="relative w-full max-w-md bg-[#F8F7F3] border border-[#DBD5C9] rounded-3xl shadow-2xl p-6 sm:p-8">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-md bg-[#F8F7F3] border border-[#DBD5C9] rounded-3xl shadow-2xl p-6 sm:p-8 focus:outline-none"
+      >
         <button
           type="button"
           onClick={onClose}

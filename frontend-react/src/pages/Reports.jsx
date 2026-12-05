@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { api } from '../api'
+import { api, apiDownload } from '../api'
 import AppShell from '../components/AppShell'
 import { InfoIcon } from '../components/Icons'
 import { useToast } from '../components/ToastContext'
@@ -25,7 +25,6 @@ import {
   SkeletonBlock,
   SurfaceCard,
 } from '../components/ds'
-import { API_BASE } from '../config'
 import { getCategoryMeta } from '../utils/categories'
 import { formatINR, formatINRCompact } from '../utils/format'
 
@@ -117,20 +116,13 @@ export default function Reports() {
   async function handleDownloadCsv() {
     setDownloadingCsv(true)
     try {
-      const token = localStorage.getItem('token')
-      const url = `${API_BASE}/reports/export/csv?start_date=${startDate}&end_date=${endDate}`
-      const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      if (resp.status === 401) {
-        localStorage.removeItem('token')
-        window.location.assign('/login')
-        return
-      }
-      if (!resp.ok) throw new Error('CSV export failed')
-      const blob = await resp.blob()
+      const { blob, filename } = await apiDownload('/reports/export/csv', {
+        params: { start_date: startDate, end_date: endDate },
+      })
       const downloadUrl = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = downloadUrl
-      a.download = `paisaclarity_transactions_${startDate}_${endDate}.csv`
+      a.download = filename || `paisaclarity_transactions_${startDate}_${endDate}.csv`
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -146,20 +138,13 @@ export default function Reports() {
   async function handleDownloadPdf() {
     setDownloadingPdf(true)
     try {
-      const token = localStorage.getItem('token')
-      const url = `${API_BASE}/reports/export/pdf?start_date=${startDate}&end_date=${endDate}`
-      const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-      if (resp.status === 401) {
-        localStorage.removeItem('token')
-        window.location.assign('/login')
-        return
-      }
-      if (!resp.ok) throw new Error('PDF export failed')
-      const blob = await resp.blob()
+      const { blob, filename } = await apiDownload('/reports/export/pdf', {
+        params: { start_date: startDate, end_date: endDate },
+      })
       const downloadUrl = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = downloadUrl
-      a.download = `paisaclarity_financial_report_${startDate}_${endDate}.pdf`
+      a.download = filename || `paisaclarity_financial_report_${startDate}_${endDate}.pdf`
       document.body.appendChild(a)
       a.click()
       a.remove()

@@ -46,22 +46,22 @@ All files below contain **100% synthetic transactions**:
 
 ### A. Authentication, Onboarding & Session Handling
 
-#### 1. Public Landing Page (`/`) & User Registration (`/signup`)
+#### 1. Public Landing Page (`/`), Auth Modals & User Registration (`/signup`)
 - **How to test**:
   1. Log out (if logged in) and open `http://localhost:5173/`.
-  2. Click **Create account** (`/signup`).
-  3. Try an invalid password (`12345678` all digits or `short` < 8 chars) -> observe HTTP `422` validation message.
+  2. Inspect minimal navigation (`Home`, `Features`, `How It Works`, `About` — no Pricing link), two-tone Fraunces hero typography, and live workspace preview screenshots.
+  3. Click **Sign Up** or **Get Started** to open the registration modal (or visit `/signup`). Test inline validation (`bad-email`, all-digit password `12345678`, `< 8` characters), password visibility eye toggle, and switching between **Sign In** and **Create Account**.
   4. Register with Name: `Priya Nair`, Email: `priya.test@paisaclarity.demo`, Password: `StrongPass@2026!`.
-- **Expected result**: Account is created (`200 OK`), JWT saved in `localStorage`, redirected to `/dashboard` showing `0 transactions` and the empty-state upload CTA.
+- **Expected result**: Account is created (`200 OK`), JWT saved in `localStorage`, and ordinary signup transitions cleanly to the **Authenticated Landing Page** (`/`) showing **Open Dashboard** and the user profile menu (`Log out`). Clicking **Open Dashboard** navigates to `/dashboard` showing `0 transactions` and the empty-state upload prompt (zero auto-seeded demo data).
 - **Edge cases**: Submitting a duplicate email returns HTTP `400/409`; passwords exceeding 72 UTF-8 bytes are rejected with HTTP `422`.
 
-#### 2. Login, Logout & Invalid Credentials (`/login`)
+#### 2. Login, Protected-Route Return & Invalid Credentials (`/login`)
 - **How to test**:
-  1. Log out via sidebar **Log out** button (on compact desktop heights such as `650px`, the sidebar scrolls vertically so **Log out** stays accessible).
-  2. Navigate directly to `http://localhost:5173/dashboard` while logged out -> verify redirect to `/login`.
-  3. Enter `aarav.sharma@paisaclarity.demo` and wrong password `WrongPassword!123`, click **Log In**.
+  1. Log out via the sidebar **Log out** button or Landing user menu **Log out** (on compact desktop heights such as `650px`, the sidebar scrolls vertically so **Log out** stays accessible).
+  2. Navigate directly to a protected route such as `http://localhost:5173/budgets` while logged out -> verify redirect to `/login`.
+  3. Enter `aarav.sharma@paisaclarity.demo` and wrong password `WrongPassword!123`, click **Sign In**.
   4. Then sign in with valid credentials `aarav.sharma@paisaclarity.demo` / `DemoUser@2026!`.
-- **Expected result**: Invalid login (`POST /auth/login -> 401`) keeps `/login` without reloading and displays an inline `"Incorrect email or password"` error banner. Valid login redirects to `/dashboard`.
+- **Expected result**: Invalid login (`POST /auth/login -> 401`) keeps `/login` without reloading and displays an inline `"Incorrect email or password"` error banner. Valid login from a protected redirect returns directly to `/budgets`, whereas ordinary login from Landing modal or standalone `/login` returns to the Authenticated Landing Page (`/`).
 
 #### 3. Session Expiry (`401` Redirect)
 - **How to test**: Log in, open DevTools -> Application -> Local Storage -> replace `token` with `invalid.jwt.token`, then click **Latest only** on `/dashboard` or navigate to `/accounts`.
@@ -72,8 +72,10 @@ All files below contain **100% synthetic transactions**:
 ### B. Dashboard, Analytics & Statement Ingestion
 
 #### 4. Dashboard Overview & KPI Cards (`/dashboard`)
-- **How to test**: Verify the 4 KPI cards (`Income`, `Spend`, `Saved`, `Savings Rate`), `Current Month Budget` card, `Active Savings Goals` card, `Active Alerts` banner, and `Upcoming Subscriptions & Bills`.
-- **Edge case**: Toggle **All statements** vs **Latest only** at top-right. `All statements` merges all 3 statements (`245` deduplicated transactions across 11+ months), while `Latest only` isolates the newest upload (`hdfc_nov_partial_reupload.csv`, `4` transactions, `₹0` income).
+- **How to test**:
+  1. Verify the primary metric cards (`Verified Account Net Worth` `₹8,36,048`, `Account Cash & Ledger Balances` `₹8,56,788`, `Credit & Loan Liabilities` `₹20,740`, `Tracked Investment Portfolio` `₹6,94,562` / `+₹48,062 P&L`), period strip (`Period Income` `₹12,31,120`, `Period Expenses` `₹5,54,992`, `Net Savings` `₹6,76,128`, `Savings Rate` `54.9%`), `Monthly Budget Health`, `Active Savings Goals`, and `Upcoming Bills`.
+  2. Click **Import Statement** at top-right (or open the empty-state uploader on fresh accounts) to launch the upload drawer.
+- **Edge case**: Toggle **All statements** vs **Latest only** at top-right. `All statements` merges all 3 statements (`239` deduplicated analytics transactions across 11 months; `241` normalized ledger rows including 2 overlap rows), while `Latest only` isolates the newest upload (`hdfc_nov_partial_reupload.csv`, `4` transactions, `₹0` income, `₹5,970` spend).
 
 #### 5. Income & Expense Analytics, Cash Flow & Forecasting (`/dashboard`)
 - **How to test**: Inspect **Monthly Cash Flow Trend**, **Spending by Category**, **Next Month Forecast**, **Uncategorized Transactions**, **Anomalies**, **Month-over-Month Trend**, **Recurring Subscriptions & Bills**, and **Suggestions**.
@@ -109,14 +111,14 @@ All files below contain **100% synthetic transactions**:
 - **How to test**:
   1. Open **Categories** from the left sidebar (`/categories`).
   2. Inspect the 17 built-in categories alongside custom category `Cloud & Workspace` and existing auto-categorization rules (`THIRD WAVE COFFEE -> Food`).
-  3. Click **+ New Category** -> create `Pet Care` -> verify persistence after page reload, rename it via Edit, then delete when finished.
-  4. Click **+ Add Auto-Rule** -> add keyword `PAWSOME` mapped to a category -> verify persistence and delete cleanly via modal confirmation.
+  2. Click **New Category** -> create `Pet Care` -> verify persistence after page reload, rename it via Edit, then delete when finished.
+  3. Click **Add Auto-Rule** -> add keyword `PAWSOME` mapped to a category -> verify persistence and delete cleanly via modal confirmation.
   5. Implicit rule creation also works via **Apply to future imports** in `/transactions`.
 
 #### 10. Financial Accounts & Account Reconciliation (`/accounts`)
 - **How to test**:
   1. Observe `1 Unreconciled Imported Account(s)` amber banner and `Total Verified Net Worth` (`₹8,36,048`).
-  2. Click **+ Add Account** -> Name: `Kotak 811 Savings`, Type: `Savings`, Institution: `Kotak Mahindra`, Mask: `XX3301`, Opening Balance: `10000`.
+  2. Click **Add Account** -> Name: `Kotak 811 Savings`, Type: `Savings`, Institution: `Kotak Mahindra`, Mask: `XX3301`, Opening Balance: `10000`.
   3. Test **Edit**, **Archive** + **Show Archived** checkbox + **Unarchive**, and **Delete** (verify delete succeeds for 0-transaction accounts and explains block when transactions exist).
   4. Click **Reconcile** on `Imported Statements` (`4 transaction(s) tracked`) -> inspect **Verify In-Place** vs **Merge Into Verified Account** (select target `HDFC Salary Savings` -> check `Reconcile` merges rows without duplicating overlapping entries and updates Verified Net Worth).
 - **Expected behavior**: `Total Verified Net Worth` (`₹8,36,048`) explicitly nets verified card/loan liabilities (`-₹20,740` on `Axis Millennia Credit Card`) against cash/investment assets, and **Delete** controls render high-contrast coral text with toast confirmation (`<ToastProvider>`).
@@ -128,21 +130,21 @@ All files below contain **100% synthetic transactions**:
 #### 11. Monthly Budgets (`/budgets`)
 - **How to test**:
   1. Inspect December 2026 (`₹62,170 / ₹54,000`, `Food` & `Shopping` **Exceeded**, `Groceries` **Warning**, `Bills`/`Transport` **Healthy**).
-  2. Use **← Previous Month** to inspect November & October 2026, or navigate to an empty future month to click **+ Create Budget** and save new allocations (`201`/`200 OK`), then edit/delete cleanly.
+  2. Use **< Previous Month** to inspect November & October 2026, or navigate to an empty future month to click **Create Budget** and save new allocations (`201`/`200 OK`), then edit/delete cleanly.
 
 #### 12. Savings Goals & Contributions (`/savings-goals`)
 - **How to test**:
   1. Inspect active goals (`Emergency Reserve Fund` 80%, `Japan Autumn Trip 2027` 40%, `MacBook Pro Workstation` 87.5%, `Parents Medical Buffer` 15%).
   2. Toggle **Show Archived** to reveal `Goa Monsoon Break` (`ARCHIVED`, `✓ Achieved`).
   3. Click **History** on `MacBook Pro Workstation` to inspect deposits and withdrawals (can test deleting an entry).
-  4. Test **+ New Goal**, **Edit**, and **+ Contribute** -> verify balance updates persist across reload (`201`/`200 OK`).
+  4. Test **New Goal**, **Edit**, and **+ Contribute** -> verify balance updates persist across reload (`201`/`200 OK`).
 
 #### 13. Subscriptions & Recurring Payments (`/recurring`)
 - **How to test**:
   1. Switch tabs: **Active**, **Detected Candidates**, **All**.
   2. Click **⚡ Scan History** to scan transaction ledger for repeating merchants (`POST /recurring/scan`).
   3. Click **✓ Confirm** or **Dismiss** on detected candidates (`Spotify Duo India`, `Zerodha Nifty 50 Monthly SIP`), or **Pause** / **Resume** on `Airtel Xstream Fiber` (`₹1,179/mo`) and observe `Monthly Commitment` recalculate immediately.
-  4. Test **+ Add Recurring** and **Edit** -> confirm normalized monthly commitment and reload persistence (`201`/`200 OK`).
+  4. Test **Add Recurring** and **Edit** -> confirm normalized monthly commitment and reload persistence (`201`/`200 OK`).
 
 #### 14. Financial Alerts & Alert Preferences (`/alerts`)
 - **How to test**:
@@ -159,7 +161,7 @@ All files below contain **100% synthetic transactions**:
 - **How to test**:
   1. Inspect portfolio KPIs, **Upcoming Payments Due** (`LIC Jeevan Anand Endowment Plan`), and **Premium Affordability — Next 12 Months** chart.
   2. Expand **Reality Check** on `LIC Jeevan Anand Endowment Plan` -> compare Policy XIRR (`-0.75%`) vs `UTI Nifty 50 Index Fund - Regular Plan - Growth` benchmark XIRR (`8.78%`).
-  3. Click **+ Add Investment** -> Category: `Market`, Type: `Mutual Fund`, Name: `HDFC Mid-Cap Opportunities`, Scheme Code: `118989`, Units: `50`, Purchase Date: `2026-01-15`, Invested Amount: `9500` -> Save, Edit, and Delete.
+  3. Click **Add Investment** -> Category: `Market`, Type: `Mutual Fund`, Name: `HDFC Mid-Cap Opportunities`, Scheme Code: `118989`, Units: `50`, Purchase Date: `2026-01-15`, Invested Amount: `9500` -> Save, Edit, and Delete.
 - **Edge cases**: Live mutual fund NAV fetches from `api.mfapi.in` (gracefully shows `—` if offline or for equity stocks like `TCS.NS`).
 
 #### 16. AI Financial Copilot & Conversation History (`/copilot`)

@@ -293,7 +293,7 @@ export default function SavingsGoals() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             <SkeletonBlock className="h-56" />
             <SkeletonBlock className="h-56" />
             <SkeletonBlock className="h-56" />
@@ -308,7 +308,7 @@ export default function SavingsGoals() {
             />
           </SurfaceCard>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {goals.map((g) => {
               const isDone = g.is_completed || g.completion_pct >= 100
               return (
@@ -361,7 +361,7 @@ export default function SavingsGoals() {
                     )}
                   </div>
 
-                  <div className="mt-5 pt-3 border-t border-[#E4E7EC] flex items-center justify-between gap-2">
+                  <div className="mt-5 pt-3 border-t border-[#E4E7EC] flex flex-wrap items-center justify-between gap-2">
                     <Button variant="soft" size="sm" onClick={() => handleOpenContrib(g)}>
                       + Contribute
                     </Button>

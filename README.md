@@ -1,10 +1,11 @@
 # PaisaClarity — Privacy-First Personal Finance Assistant & AI Copilot
 
-[![Backend Tests](https://img.shields.io/badge/pytest-163%20passed-brightgreen.svg)](docs/release-readiness.md)
-[![Backend Coverage](https://img.shields.io/badge/coverage-83%25%20CI-brightgreen.svg)](docs/release-readiness.md)
+[![Backend Tests](https://img.shields.io/badge/pytest-175%20passed-brightgreen.svg)](docs/final-product-verification.md)
+[![Backend Coverage](https://img.shields.io/badge/coverage-83%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
-[![Browser E2E](https://img.shields.io/badge/playwright-12%20flows%20passed-success.svg)](docs/e2e-test-results.md)
-[![Frontend Quality](https://img.shields.io/badge/eslint-0%20errors-brightgreen.svg)](docs/release-readiness.md)
+[![Browser E2E](https://img.shields.io/badge/playwright-2%20suites%20passed-success.svg)](docs/final-product-verification.md)
+[![Frontend Unit Tests](https://img.shields.io/badge/frontend%20tests-16%20passed-brightgreen.svg)](docs/final-product-verification.md)
+[![Frontend Quality](https://img.shields.io/badge/eslint-0%20errors-brightgreen.svg)](docs/final-product-verification.md)
 [![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/react-19-cyan.svg)](https://react.dev/)
 
@@ -17,7 +18,7 @@ Unlike traditional trackers that demand open banking credentials or store privat
 ## Deployment & Staging Status
 
 > [!NOTE]
-> **Deployment & Verification Status**: Backend APIs, Alembic PostgreSQL migrations, frontend production builds, GitHub Actions CI, and Playwright browser flows have been validated locally and on CI runners. **Live production Render/Vercel deployment of Phases 5–13, live AI provider API calls (`GEMINI_API_KEY` / `OPENAI_API_KEY`), Render proxy-header behavior, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
+> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live production Render/Vercel deployment, live external AI provider API calls (`GEMINI_API_KEY` / `OPENAI_API_KEY`), upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
 
 ---
 
@@ -27,6 +28,20 @@ Unlike traditional trackers that demand open banking credentials or store privat
 2. **Floating-Point Arithmetic Drift**: Naive budget tools use IEEE-754 floating-point numbers (`0.1 + 0.2 = 0.30000000000000004`), leading to balance drift over large transaction histories.
 3. **Double-Counting Transfers**: Moving money between savings and checking accounts is often recorded as both an expense and income, distorting true savings rates and cash flow metrics.
 4. **Hallucinating AI Advisors**: Standard LLM chat interfaces invent mathematical totals when answering financial questions. PaisaClarity forces the AI to execute server-side verified SQL tools with enforced multi-tenant boundaries.
+
+---
+
+## Application Previews
+
+Captured cleanly from an isolated local PostgreSQL demo workspace (`aarav.sharma@paisaclarity.demo`, synthetic INR data):
+
+| Dashboard Overview | Deduplicated Transaction Ledger |
+| :---: | :---: |
+| ![PaisaClarity Dashboard](frontend-react/public/previews/dashboard-preview.png) | ![PaisaClarity Transactions](frontend-react/public/previews/transactions-preview.png) |
+
+| Monthly Budgets & Alerts | Read-Only AI Financial Copilot |
+| :---: | :---: |
+| ![PaisaClarity Budgets](frontend-react/public/previews/budgets-preview.png) | ![PaisaClarity AI Copilot](frontend-react/public/previews/copilot-preview.png) |
 
 ---
 
@@ -44,8 +59,9 @@ Unlike traditional trackers that demand open banking credentials or store privat
 | **Cash Flow** | Recurring Payment Intelligence | Identifies subscription patterns (Netflix, Spotify, SIPs, utilities) and forecasts month-ahead obligations. |
 | **Alerts** | Proactive Threshold Triggers | Event-driven alert generation for budget breaches, unusual transaction spikes ($>2\times$ baseline), and anomalous debits. |
 | **AI Copilot** | Secure Financial Assistant | Tool-calling assistant with 12 deterministic financial tools. Strictly enforces authenticated `user_id` server binding; mock AI prohibited in production. |
+| **Categories** | Custom Categories & Rules | Full user category CRUD alongside protected built-in system categories and persistent merchant categorization rules (`/categories`). |
 | **Reporting** | Executive Financial Reports | In-memory generation of CSV transaction registers (with formula injection defense) and executive PDF financial reports. |
-| **Reality Check** | Mutual Fund Valuation | Compares actual investment performance against traditional endowments using live Net Asset Values (NAV) from the AMFI API (`mfapi.in`). |
+| **Reality Check** | Mutual Fund & Policy Valuation | Compares policy XIRR against mutual fund benchmarks using live Net Asset Values (NAV) from the AMFI API (`mfapi.in`), with cost-basis fallback for equities or offline states. |
 
 ---
 
@@ -110,18 +126,18 @@ PaisaClarity enforces a multi-tier testing strategy covering unit, integration, 
 ========================================================================================
 Test Suite                               Scope / Engine                 Result
 ========================================================================================
-Backend Pytest Suite                     163 unit & feature tests       163 / 163 PASSED (83% CI coverage)
+Backend Pytest Suite                     175 unit & feature tests       175 / 175 PASSED (83% coverage)
 PostgreSQL Integration Tests             PostgreSQL 18.6 disposable     10 / 10 PASSED (0 drift)
-Playwright Browser E2E Suite             Chromium Headless (12 flows)   12 / 12 flows PASSED (1 E2E spec)
-Frontend Unit Tests                      Node test runner               5 / 5 PASSED
+Playwright Browser E2E Suite             Chromium Headless (full UI)    2 / 2 suites PASSED (0 page errors)
+Frontend Unit & API Client Tests         Node test runner               16 / 16 PASSED
 Frontend Code Quality                    ESLint                         0 errors, 0 warnings
-Frontend Production Build                Vite 8 / Rolldown              PASSED (all chunks < 400 kB)
+Frontend Production Build                Vite 8 / Rolldown              PASSED (dist/favicon.svg emitted)
 Alembic Migration Consistency            Clean & Populated Upgrade      PASSED (diff = 0)
 Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks & Live Verification*: Backend tests use isolated SQLite in-memory databases and the deterministic offline `MockLLMProvider` (`83%` statement coverage measured on GitHub Actions Python 3.11 runner at commit `c9172f6`, expanded to 163 tests locally). Live external AI provider APIs (`GeminiProvider` / `OpenAICompatibleProvider`) and Render/Vercel production proxy headers have not yet been live-tested in production.
+*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`175 passed`, `83%` statement coverage across `7,960` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider`. Complete Checkpoint C verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and `npm audit` findings) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external AI provider APIs (`GeminiProvider` / `OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
 
 ---
 
@@ -190,11 +206,11 @@ python backend/scripts/test_postgresql_integration.py
 # Frontend lint, unit tests, and production build
 cd frontend-react
 npm run lint
-npm test -- --run
+npm test
 npm run build
 
-# Playwright browser end-to-end suite
-npx playwright test
+# Playwright browser end-to-end suite (requires local backend & frontend running)
+npx playwright test --workers=1
 ```
 
 ---
@@ -246,7 +262,8 @@ npx playwright test
 
 - **Deployment Runbook**: Detailed migration, verification, and rollback steps in [docs/deployment-runbook.md](docs/deployment-runbook.md).
 - **Security Audit**: OWASP security review and vulnerability mitigations in [docs/security-audit.md](docs/security-audit.md).
-- **Release Readiness**: Staging verification decision matrix in [docs/release-readiness.md](docs/release-readiness.md).
+- **Release Readiness & Final Verification**: Detailed Staging & Checkpoint C QA results in [docs/release-readiness.md](docs/release-readiness.md) and [docs/final-product-verification.md](docs/final-product-verification.md).
+- **Manual Testing Walkthrough**: End-to-end local testing playbook using synthetic data in [docs/manual-feature-testing-guide.md](docs/manual-feature-testing-guide.md).
 
 ---
 

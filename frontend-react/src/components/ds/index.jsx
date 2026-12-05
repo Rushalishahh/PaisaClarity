@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useRef } from 'react'
+import { useDialogAccessibility } from '../../utils/dialogA11y'
 import { AlertIcon, XIcon } from '../Icons'
 
 const BUTTON_VARIANTS = {
@@ -236,14 +237,8 @@ export function ChartCard({ title, subtitle, action, children, className = '' })
 }
 
 export function Modal({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) {
-  useEffect(() => {
-    if (!open) return undefined
-    function onKey(e) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const modalRef = useRef(null)
+  useDialogAccessibility({ open, containerRef: modalRef, onClose })
 
   if (!open) return null
 
@@ -256,7 +251,9 @@ export function Modal({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', c
       aria-label={title}
     >
       <div
-        className={`bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl shadow-xl w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden`}
+        ref={modalRef}
+        tabIndex={-1}
+        className={`bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl shadow-xl w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[#E4E7EC] flex items-start justify-between gap-3">
@@ -275,14 +272,8 @@ export function Modal({ open, onClose, title, subtitle, maxWidth = 'max-w-lg', c
 }
 
 export function Drawer({ open, onClose, title, subtitle, maxWidth = 'max-w-xl', children }) {
-  useEffect(() => {
-    if (!open) return undefined
-    function onKey(e) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const drawerRef = useRef(null)
+  useDialogAccessibility({ open, containerRef: drawerRef, onClose })
 
   if (!open) return null
 
@@ -295,7 +286,9 @@ export function Drawer({ open, onClose, title, subtitle, maxWidth = 'max-w-xl', 
       aria-label={title}
     >
       <div
-        className={`bg-[#FFFFFF] border-l border-[#E4E7EC] shadow-2xl w-full ${maxWidth} h-full flex flex-col`}
+        ref={drawerRef}
+        tabIndex={-1}
+        className={`bg-[#FFFFFF] border-l border-[#E4E7EC] shadow-2xl w-full ${maxWidth} h-full flex flex-col focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-[#E4E7EC] flex items-start justify-between gap-3 shrink-0">
