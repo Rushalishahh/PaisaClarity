@@ -1,36 +1,12 @@
-/*
-Phase 1 upload UX — a single self-contained component that owns the whole
-statement-import flow against the ingest endpoints:
-
-  1. Pick/drag a .csv/.xlsx/.xls/.pdf file (10 MB client-side cap; the
-     backend enforces the same limit again).
-  2. POST /upload-statement/preview — parse only, nothing saved. Shows a
-     preview table, the detected column mapping and any parser warnings.
-  3. Structured error codes drive recovery UI:
-        password_required / wrong_password -> password prompt (cleared
-          after a successful parse; never stored anywhere)
-        mapping_required                   -> column-mapping modal fed by
-          the backend's headers + sample_rows
-        scanned_pdf                        -> plain-language explanation
-  4. Confirm -> POST /upload-statement (full analysis, saved) and a green
-     import-summary banner with the file's date range.
-
-The parent only receives the finished analysis via onImported(result) —
-all intermediate states live here. Old saved statements (no ingest_report)
-render unchanged because this component never touches the results area.
-*/
-
 import { useRef, useState } from 'react'
 import { api, ApiError } from '../api'
 import { useToast } from '../components/ToastContext'
-import { Card } from '../components/UI'
+import { AlertIcon, LockIcon, UploadIcon } from '../components/Icons'
+import { Badge, Button, Modal, SurfaceCard } from '../components/ds'
 
 const ACCEPTED_EXT = ['.csv', '.xlsx', '.xls', '.pdf']
-const MAX_BYTES = 10 * 1024 * 1024 // 10 MB — must match the backend cap
+const MAX_BYTES = 10 * 1024 * 1024
 
-/* Canonical ingest fields -> labels shown in the mapping modal. The three
-   with * are what the backend requires (date, description + any amount
-   column); the rest are optional refinements. */
 const MAPPING_FIELDS = [
   ['date', 'Date *'],
   ['description', 'Description *'],
@@ -51,16 +27,7 @@ function formatINR(value) {
   return `₹${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-function LockIcon({ className = 'w-4 h-4' }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="2" />
-      <path d="M8 10V7a4 4 0 018 0v3" stroke="currentColor" strokeWidth="2" />
-    </svg>
-  )
-}
-
-export default function UploadStatement({ onImported }) {
+export default function UploadStatement({ onImported, embedded = false }) {
   const toast = useToast()
   const inputRef = useRef(null)
 
@@ -68,17 +35,14 @@ export default function UploadStatement({ onImported }) {
   const [dragOver, setDragOver] = useState(false)
   const [previewing, setPreviewing] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [preview, setPreview] = useState(null) // { preview_rows, report, total_rows, mapping_used }
+  const [preview, setPreview] = useState(null)
   const [importSummary, setImportSummary] = useState(null)
-  const [error, setError] = useState(null) // { message, code }
+  const [error, setError] = useState(null)
 
-  // Recovery state. The password lives in memory only for the current
-  // attempt and is cleared the moment parsing succeeds — it is never
-  // stored, logged or sent anywhere except this one request.
   const [password, setPassword] = useState('')
-  const [passwordFor, setPasswordFor] = useState(null) // 'password_required' | 'wrong_password'
+  const [passwordFor, setPasswordFor] = useState(null)
   const [mappingOpen, setMappingOpen] = useState(false)
-  const [mappingMeta, setMappingMeta] = useState(null) // { headers, sample_rows }
+  const [mappingMeta, setMappingMeta] = useState(null)
   const [mappingDraft, setMappingDraft] = useState({})
 
   function resetFileState() {
@@ -102,7 +66,6 @@ export default function UploadStatement({ onImported }) {
     const formData = new FormData()
     formData.append('file', file)
     if (password) formData.append('password', password)
-    // column_mapping travels as a JSON string form field (see main.py).
     if (Object.keys(mappingDraft).length > 0) {
       formData.append('column_mapping', JSON.stringify(mappingDraft))
     }
@@ -130,7 +93,6 @@ export default function UploadStatement({ onImported }) {
     setError(null)
     try {
       const result = await api('/upload-statement/preview', { method: 'POST', body: buildForm() })
-      // Success: clear the one-shot password so it can't leak into retries.
       setPassword('')
       setPasswordFor(null)
       setPreview(result)
@@ -184,9 +146,9 @@ export default function UploadStatement({ onImported }) {
   const report = preview?.report || {}
   const warnings = report.warnings || []
 
-  return (
-    <Card className="mb-6">
-      {/* -------------------------------------------------- drop zone */}
+  const content = (
+    <div className="space-y-4">
+      {/* Drop Zone */}
       <div
         role="button"
         tabIndex={0}
@@ -200,8 +162,10 @@ export default function UploadStatement({ onImported }) {
           setDragOver(false)
           pickFile(e.dataTransfer.files?.[0])
         }}
-        className={`cursor-pointer rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
-          dragOver ? 'border-mint bg-mint/5' : 'border-gray-700 hover:border-gray-500'
+        className={`cursor-pointer rounded-xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
+          dragOver
+            ? 'border-[#047857] bg-[#E7F5EE]/60'
+            : 'border-[#E4E7EC] bg-[#F6F8FA] hover:border-[#047857]/50 hover:bg-[#F9FAFB]'
         }`}
       >
         <input
@@ -212,84 +176,84 @@ export default function UploadStatement({ onImported }) {
           onChange={(e) => pickFile(e.target.files?.[0])}
         />
         {file ? (
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <span className="text-white font-medium">{file.name}</span>
-            <span className="text-gray-500 text-sm">{formatBytes(file.size)}</span>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <Badge variant="primary">{file.name}</Badge>
+            <span className="text-[#667085] text-xs tabular-nums">{formatBytes(file.size)}</span>
             <button
               type="button"
-              className="text-coral text-sm hover:underline"
+              className="text-[#DC2626] text-xs font-medium hover:underline"
               onClick={(e) => { e.stopPropagation(); resetFileState() }}
             >
               Remove
             </button>
           </div>
         ) : (
-          <>
-            <p className="text-white font-medium">Drag &amp; drop your bank statement here</p>
-            <p className="text-gray-500 text-sm mt-1">or click to browse — CSV, XLSX, XLS or PDF, up to 10 MB</p>
-          </>
+          <div className="flex flex-col items-center">
+            <div className="w-10 h-10 rounded-xl bg-[#E7F5EE] text-[#047857] flex items-center justify-center mb-2.5">
+              <UploadIcon className="w-5 h-5" />
+            </div>
+            <p className="text-[#172B26] text-sm font-semibold">Drag &amp; drop your bank statement here</p>
+            <p className="text-[#667085] text-xs mt-1">or click to browse — CSV, XLSX, XLS or PDF, up to 10 MB</p>
+          </div>
         )}
       </div>
 
-      {/* -------------------------------------------------- actions */}
-      <div className="flex flex-wrap items-center gap-3 mt-4">
-        <button
+      {/* Actions */}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
           type="button"
           onClick={runPreview}
           disabled={!file || previewing || importing || mappingOpen}
-          className="bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl px-6 py-3 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {previewing ? 'Reading statement…' : 'Preview import'}
-        </button>
-        <button
-          type="button"
-          onClick={resetAll}
-          className="text-gray-400 hover:text-gray-200 text-sm"
-        >
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={resetAll}>
           Start over
-        </button>
+        </Button>
       </div>
 
-      {/* -------------------------------------------------- privacy note */}
-      <p className="flex items-start gap-2 text-gray-500 text-xs mt-3">
-        <LockIcon className="w-4 h-4 mt-0.5 shrink-0" />
-        <span>
-          Your file is processed in memory and never stored — only the derived insights are
-          saved. Passwords are never kept, and transaction details are never logged.
-        </span>
-      </p>
-
-      {/* -------------------------------------------------- sample files */}
-      <div className="mt-3 text-xs text-gray-500">
-        No statement handy? Try a sample:{' '}
-        <a className="text-mint hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement.csv`} download>CSV</a>
-        {' · '}
-        <a className="text-mint hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement_alt_format.csv`} download>alt-format CSV</a>
-        {' · '}
-        <a className="text-mint hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement_alt_format_2.csv`} download>overlap CSV</a>
-        {' · '}
-        <a className="text-mint hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement.pdf`} download>PDF</a>
-      </div>
-
-      {/* -------------------------------------------------- error banner */}
-      {error && (
-        <p className="flex items-start gap-2 text-coral text-sm bg-coral/10 border border-coral/30 rounded-lg px-4 py-2 mt-4">
-          {error.code === 'scanned_pdf'
-            ? 'This PDF looks like a scan or photo — it has no readable text, so it can\'t be parsed. Try exporting a text PDF from your bank, or upload a CSV.'
-            : error.message}
+      {/* Privacy & Quick Sample Links */}
+      <div className="rounded-lg bg-[#F6F8FA] border border-[#E4E7EC] p-3 space-y-2">
+        <p className="flex items-start gap-2 text-[#667085] text-xs leading-relaxed">
+          <LockIcon className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#047857]" />
+          <span>
+            Processed securely with automatic duplicate/overlap checks. Passwords are never saved or logged.
+          </span>
         </p>
+        <div className="text-xs text-[#667085] flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>Sample statements:</span>
+          <a className="text-[#047857] font-medium hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement.csv`} download>CSV</a>
+          <span>·</span>
+          <a className="text-[#047857] font-medium hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement_alt_format.csv`} download>alt-format CSV</a>
+          <span>·</span>
+          <a className="text-[#047857] font-medium hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement_alt_format_2.csv`} download>overlap CSV</a>
+          <span>·</span>
+          <a className="text-[#047857] font-medium hover:underline" href={`${import.meta.env.BASE_URL}samples/sample_statement.pdf`} download>PDF</a>
+        </div>
+      </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-start gap-2 text-[#DC2626] text-xs bg-[#FEF2F2] border border-[#DC2626]/25 rounded-lg px-3.5 py-2.5">
+          <AlertIcon className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {error.code === 'scanned_pdf'
+              ? 'This PDF looks like a scan or photo — it has no readable text, so it cannot be parsed. Try exporting a text PDF from your bank, or upload a CSV.'
+              : error.message}
+          </span>
+        </div>
       )}
 
-      {/* -------------------------------------------------- password prompt */}
+      {/* PDF Password Recovery */}
       {passwordFor && (
-        <div className="bg-navy border border-gray-700 rounded-xl p-4 mt-4">
-          <p className="text-gray-300 text-sm">
+        <div className="bg-[#FFFBEB] border border-[#F59E0B]/30 rounded-xl p-4">
+          <p className="text-[#172B26] text-xs font-medium">
             {passwordFor === 'wrong_password'
-              ? 'That password didn\'t unlock the PDF. Try again:'
-              : 'This PDF is password-protected. Enter the password your bank uses (usually your name + DOB or PAN):'}
+              ? 'That password did not unlock the PDF. Please try again:'
+              : 'This PDF is password-protected. Enter the bank password to preview transactions:'}
           </p>
           <form
-            className="flex flex-col sm:flex-row gap-3 mt-3"
+            className="flex flex-col sm:flex-row gap-2.5 mt-3"
             onSubmit={(e) => { e.preventDefault(); runPreview() }}
           >
             <input
@@ -298,46 +262,125 @@ export default function UploadStatement({ onImported }) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="PDF password"
-              className="flex-1 bg-navy-light border border-gray-700 rounded-xl px-4 py-2 text-white text-sm focus:border-mint focus:outline-none"
+              className="flex-1 bg-[#FFFFFF] border border-[#E4E7EC] rounded-lg px-3 py-2 text-[#172B26] text-sm focus:border-[#047857] focus:outline-none"
             />
-            <button
-              type="submit"
-              disabled={!password || previewing}
-              className="bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl px-5 py-2 text-sm transition-colors disabled:opacity-60"
-            >
+            <Button type="submit" disabled={!password || previewing}>
               {previewing ? 'Trying…' : 'Unlock & preview'}
-            </button>
+            </Button>
           </form>
         </div>
       )}
 
-      {/* -------------------------------------------------- mapping modal */}
-      {mappingOpen && mappingMeta && (
-        <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 px-4 overflow-y-auto py-8"
-          onClick={() => setMappingOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Map statement columns"
-        >
-          <div
-            className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-white font-semibold text-lg">Map the statement columns</h3>
-            <p className="text-gray-400 text-sm mt-1">
-              We couldn\'t identify the columns automatically. Tell us which header is which —
-              Date, Description and at least one amount column are required.
-            </p>
+      {/* Preview Table */}
+      {preview && (
+        <div className="border border-[#E4E7EC] rounded-xl p-4 bg-[#FFFFFF] space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-[#172B26]">
+              {preview.total_rows} transaction{preview.total_rows === 1 ? '' : 's'} ready to import
+            </span>
+            {report.source_format && <Badge variant="neutral">{report.source_format.toUpperCase()}</Badge>}
+            {report.date_range?.from && (
+              <span className="text-xs text-[#667085] tabular-nums">
+                {report.date_range.from} → {report.date_range.to}
+              </span>
+            )}
+          </div>
 
-            <div className="grid sm:grid-cols-2 gap-3 mt-4">
+          {(warnings.length > 0 || report.rows_skipped > 0) && (
+            <ul className="text-xs text-[#B45309] bg-[#FFFBEB] border border-[#F59E0B]/30 rounded-lg px-3.5 py-2 space-y-1">
+              {warnings.map((w, i) => <li key={i}>{w}</li>)}
+              {report.rows_skipped > 0 && <li>{report.rows_skipped} row(s) skipped (unreadable or non-transaction lines).</li>}
+            </ul>
+          )}
+
+          <div className="overflow-x-auto border border-[#E4E7EC] rounded-lg">
+            <table className="w-full text-xs">
+              <thead className="bg-[#F9FAFB] border-b border-[#E4E7EC]">
+                <tr className="text-[#667085] text-left font-medium">
+                  <th className="py-2 px-3">Date</th>
+                  <th className="py-2 px-3">Description</th>
+                  <th className="py-2 px-3 text-right">Amount</th>
+                  <th className="py-2 px-3 text-right">Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E4E7EC]">
+                {preview.preview_rows.map((r, i) => (
+                  <tr key={i} className="hover:bg-[#F6F8FA]">
+                    <td className="py-2 px-3 text-[#667085] whitespace-nowrap tabular-nums">{r.date}</td>
+                    <td className="py-2 px-3 text-[#172B26] max-w-[240px] truncate">{r.description}</td>
+                    <td className={`py-2 px-3 text-right font-medium whitespace-nowrap tabular-nums ${r.type === 'credit' ? 'text-[#047857]' : 'text-[#172B26]'}`}>
+                      {r.type === 'credit' ? '+' : '−'}{formatINR(r.amount)}
+                    </td>
+                    <td className="py-2 px-3 text-right text-[#667085] whitespace-nowrap tabular-nums">
+                      {r.balance == null ? '—' : formatINR(r.balance)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {report.mapping_used?.method && (
+            <p className="text-[#667085] text-[11px]">
+              Columns mapped via {report.mapping_used.method.replace(/_/g, ' ')}
+              {report.mapping_used.columns && Object.keys(report.mapping_used.columns).length > 0 && (
+                <> — {Object.entries(report.mapping_used.columns).map(([k, v]) => `${k} → ${v}`).join(', ')}</>
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <Button type="button" onClick={runImport} disabled={importing}>
+              {importing ? 'Importing…' : 'Confirm & analyze'}
+            </Button>
+            <Button type="button" variant="secondary" onClick={resetAll}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Import Summary Status */}
+      {importSummary && (
+        <div className="bg-[#E7F5EE] border border-[#047857]/25 rounded-xl px-4 py-3" role="status">
+          <p className="text-[#064E3B] text-sm font-semibold">
+            Imported {importSummary.total_rows} transactions from {importSummary.filename}
+            {importSummary.date_range?.from && (
+              <> ({importSummary.date_range.from} → {importSummary.date_range.to})</>
+            )}
+            . Insights below are updated.
+          </p>
+          {(importSummary.warnings.length > 0 || importSummary.rows_skipped > 0) && (
+            <ul className="text-[#064E3B]/90 text-xs mt-2 space-y-1">
+              {importSummary.rows_skipped > 0 && (
+                <li>{importSummary.rows_skipped} row(s) skipped (unreadable or not transactions).</li>
+              )}
+              {importSummary.warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Column Mapping Modal */}
+      <Modal
+        open={Boolean(mappingOpen && mappingMeta)}
+        onClose={() => setMappingOpen(false)}
+        title="Map statement columns"
+        subtitle="Tell us which column corresponds to each field — Date, Description, and one amount column are required."
+        maxWidth="max-w-2xl"
+      >
+        {mappingMeta && (
+          <div className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-3">
               {MAPPING_FIELDS.map(([field, label]) => (
                 <label key={field} className="block">
-                  <span className="text-gray-400 text-xs">{label}</span>
+                  <span className="text-xs font-medium text-[#172B26]">{label}</span>
                   <select
                     value={mappingDraft[field] || ''}
                     onChange={(e) => setMappingDraft((d) => ({ ...d, [field]: e.target.value }))}
-                    className="mt-1 w-full bg-navy border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-mint focus:outline-none"
+                    className="mt-1 w-full bg-[#FFFFFF] border border-[#E4E7EC] rounded-lg px-3 py-2 text-[#172B26] text-sm focus:border-[#047857] focus:outline-none"
                   >
                     <option value="">— not used —</option>
                     {mappingMeta.headers.map((h, i) => (
@@ -349,14 +392,16 @@ export default function UploadStatement({ onImported }) {
             </div>
 
             {mappingMeta.sample_rows.length > 0 && (
-              <div className="mt-4 overflow-x-auto">
-                <p className="text-gray-500 text-xs mb-2">First rows from your file:</p>
-                <table className="w-full text-xs text-gray-300">
-                  <tbody>
+              <div className="border border-[#E4E7EC] rounded-lg overflow-x-auto">
+                <p className="text-[#667085] text-xs px-3 py-2 bg-[#F9FAFB] border-b border-[#E4E7EC]">
+                  Sample rows from uploaded file:
+                </p>
+                <table className="w-full text-xs text-[#172B26]">
+                  <tbody className="divide-y divide-[#E4E7EC]">
                     {mappingMeta.sample_rows.map((row, r) => (
-                      <tr key={r} className="border-b border-gray-800">
+                      <tr key={r}>
                         {mappingMeta.headers.map((_, c) => (
-                          <td key={c} className="px-2 py-1 whitespace-nowrap max-w-[160px] truncate">
+                          <td key={c} className="px-3 py-1.5 whitespace-nowrap max-w-[160px] truncate">
                             {String(row[c] ?? '')}
                           </td>
                         ))}
@@ -367,134 +412,30 @@ export default function UploadStatement({ onImported }) {
               </div>
             )}
 
-            <div className="flex justify-end gap-3 mt-6">
-              <button
-                type="button"
-                onClick={() => setMappingOpen(false)}
-                className="bg-navy border border-gray-700 hover:border-gray-500 text-gray-300 rounded-xl px-4 py-2 text-sm transition-colors"
-              >
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-[#E4E7EC]">
+              <Button variant="secondary" onClick={() => setMappingOpen(false)}>
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={async () => {
                   setMappingOpen(false)
                   await runPreview()
                 }}
-                className="bg-mint hover:bg-mint-dark text-navy rounded-xl px-4 py-2 text-sm font-semibold transition-colors"
               >
                 Use these columns
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+    </div>
+  )
 
-      {/* -------------------------------------------------- preview table */}
-      {preview && (
-        <div className="mt-5 border border-gray-700 rounded-2xl p-4 bg-navy">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3">
-            <p className="text-white font-semibold">
-              {preview.total_rows} transaction{preview.total_rows === 1 ? '' : 's'} found
-            </p>
-            {report.source_format && (
-              <span className="text-xs bg-navy-light text-gray-400 rounded-full px-2 py-0.5 uppercase">{report.source_format}</span>
-            )}
-            {report.date_range?.from && (
-              <span className="text-gray-500 text-sm">
-                {report.date_range.from} → {report.date_range.to}
-              </span>
-            )}
-          </div>
+  if (embedded) return content
 
-          {(warnings.length > 0 || report.rows_skipped > 0) && (
-            <ul className="text-xs text-yellow-200/90 bg-yellow-400/10 border border-yellow-400/20 rounded-lg px-4 py-2 mb-3 space-y-1">
-              {warnings.map((w, i) => <li key={i}>{w}</li>)}
-              {report.rows_skipped > 0 && <li>{report.rows_skipped} row(s) skipped (unreadable or not transactions).</li>}
-            </ul>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-gray-500 text-xs text-left">
-                  <th className="py-2 pr-4">Date</th>
-                  <th className="py-2 pr-4">Description</th>
-                  <th className="py-2 pr-4 text-right">Amount</th>
-                  <th className="py-2 text-right">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.preview_rows.map((r, i) => (
-                  <tr key={i} className="border-t border-gray-800">
-                    <td className="py-2 pr-4 text-gray-400 whitespace-nowrap">{r.date}</td>
-                    <td className="py-2 pr-4 text-gray-200 max-w-[280px] truncate">{r.description}</td>
-                    <td className={`py-2 pr-4 text-right font-medium whitespace-nowrap ${r.type === 'credit' ? 'text-mint' : 'text-gray-200'}`}>
-                      {r.type === 'credit' ? '+' : '−'}{formatINR(r.amount)}
-                    </td>
-                    <td className="py-2 text-right text-gray-500 whitespace-nowrap">
-                      {r.balance == null ? '—' : formatINR(r.balance)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {report.mapping_used?.method && (
-            <p className="text-gray-500 text-xs mt-3">
-              Columns detected via {report.mapping_used.method.replace(/_/g, ' ')}
-              {report.mapping_used.columns && Object.keys(report.mapping_used.columns).length > 0 && (
-                <> — {Object.entries(report.mapping_used.columns).map(([k, v]) => `${k} → ${v}`).join(', ')}</>
-              )}
-            </p>
-          )}
-
-          <div className="flex flex-wrap gap-3 mt-4">
-            <button
-              type="button"
-              onClick={runImport}
-              disabled={importing}
-              className="bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl px-6 py-2.5 text-sm transition-colors disabled:opacity-60"
-            >
-              {importing ? 'Importing…' : 'Confirm & analyze'}
-            </button>
-            <button
-              type="button"
-              onClick={resetAll}
-              className="bg-navy border border-gray-700 hover:border-gray-500 text-gray-300 rounded-xl px-4 py-2.5 text-sm transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* -------------------------------------------------- import summary */}
-      {importSummary && (
-        <div className="bg-mint/10 border border-mint/30 rounded-xl px-4 py-3 mt-4" role="status">
-          <p className="text-mint text-sm font-semibold">
-            Imported {importSummary.total_rows} transactions from {importSummary.filename}
-            {importSummary.date_range?.from && (
-              <> ({importSummary.date_range.from} → {importSummary.date_range.to})</>
-            )}
-            . Insights below are updated.
-          </p>
-          {(importSummary.warnings.length > 0 || importSummary.rows_skipped > 0) && (
-            <ul className="text-gray-300 text-xs mt-2 space-y-1">
-              {importSummary.rows_skipped > 0 && (
-                <li>{importSummary.rows_skipped} row(s) skipped (unreadable or not transactions).</li>
-              )}
-              {/* Parser notes render one per line — this is where the
-                  date-overlap and duplicate-count warnings appear when an
-                  upload overlaps a previously imported statement. */}
-              {importSummary.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </Card>
+  return (
+    <SurfaceCard title="Import Bank Statement" subtitle="Upload CSV, Excel, or PDF statements with duplicate protection">
+      {content}
+    </SurfaceCard>
   )
 }

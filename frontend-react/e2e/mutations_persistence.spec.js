@@ -89,9 +89,16 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     await page.click('button:has-text("Confirm & analyze")');
     await expect(statusBox).toContainText('demo_custom_columns_mapping.csv', { timeout: 15000 });
 
-    // Reload dashboard and confirm insights persist
+    // Reload dashboard and confirm insights + Import Statement drawer work cleanly
     await page.reload();
     await expect(page.locator('text=Spending by Category')).toBeVisible({ timeout: 15000 });
+    await page.click('button:has-text("Latest only")');
+    await expect(page.locator('button[aria-pressed="true"]:has-text("Latest only")')).toBeVisible({ timeout: 10000 });
+    await page.click('button:has-text("All statements")');
+    await expect(page.locator('button[aria-pressed="true"]:has-text("All statements")')).toBeVisible({ timeout: 10000 });
+    await page.click('button:has-text("Import Statement")');
+    await expect(page.locator('text=Drag & drop your bank statement here')).toBeVisible({ timeout: 5000 });
+    await page.click('button[aria-label="Close drawer"]');
 
     // 4. Custom Categories & Auto-Rules (/categories)
     await page.goto('/categories');
@@ -120,6 +127,26 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     await expect(page.locator('text=Primary Savings QA').first()).toBeVisible({ timeout: 10000 });
     await page.reload();
     await expect(page.locator('text=Primary Savings QA').first()).toBeVisible({ timeout: 10000 });
+
+    // 5b. Transactions (/transactions) - Add manual tx, filter, transfer, reload persistence
+    await page.goto('/transactions');
+    await page.click('button:has-text("Add Transaction")');
+    await page.fill('#add-tx-desc', 'QA Artisan Roast Coffee');
+    await page.fill('#add-tx-amount', '420');
+    await page.locator('form button[type="submit"]:has-text("Add Transaction")').click();
+    await expect(page.locator('text=QA Artisan Roast Coffee').locator('visible=true').first()).toBeVisible({ timeout: 10000 });
+
+    await page.fill('#tx-filter-search', 'Artisan Roast');
+    await expect(page.locator('text=QA Artisan Roast Coffee').locator('visible=true').first()).toBeVisible({ timeout: 10000 });
+    await page.click('button:has-text("Clear Filters")');
+
+    await page.click('button:has-text("Account Transfer")');
+    await page.fill('#tr-amount', '1500');
+    await page.fill('#tr-desc', 'QA Internal Buffer Transfer');
+    await page.click('button:has-text("Execute Transfer")');
+    await expect(page.locator('text=QA Internal Buffer Transfer').locator('visible=true').first()).toBeVisible({ timeout: 10000 });
+    await page.reload();
+    await expect(page.locator('text=QA Artisan Roast Coffee').locator('visible=true').first()).toBeVisible({ timeout: 10000 });
 
     // 6. Budgets (/budgets) - Create & Edit + reload persistence
     await page.goto('/budgets');
@@ -174,14 +201,18 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     await expect(page.locator('form input[type="number"]')).toHaveValue(/12500/);
     await page.click('button:has-text("Cancel")');
 
-    // 10. AI Copilot (/copilot) - Mock AI badge & persistence
+    // 10. AI Copilot (/copilot) - Mock AI badge, human-readable labels, structured tool card & expandable technical details
     await page.goto('/copilot');
     await page.fill('input[placeholder*="Ask about spending"]', 'How much did I spend and earn recently?');
     await page.click('button:has-text("Send")');
     await expect(page.locator('text=Mock AI (Offline Demo)').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('text=get_spending_summary').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Analyzed Income & Spending Ledger').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Verified Ledger Summary').first()).toBeVisible({ timeout: 15000 });
+    await page.click('button:has-text("Technical details")');
+    await expect(page.locator('text=get_spending_summary').first()).toBeVisible({ timeout: 10000 });
     await page.reload();
     await expect(page.locator('text=How much did I spend and earn recently?').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Mock AI (Offline Demo)').first()).toBeVisible({ timeout: 10000 });
 
     // 11. Reports (/reports) - This Year date check, Budget/Goal fields, CSV & PDF exports without crash
     await page.goto('/reports');
@@ -202,9 +233,20 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     ]);
     expect(pdfDownload.suggestedFilename()).toContain('.pdf');
 
-    // 12. 404 Fallback Route
+    // 12. Mobile sidebar drawer check & 404 Fallback Route + Logout
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard');
+    await page.click('button[aria-label="Open menu"]');
+    await expect(page.locator('nav[aria-label="Mobile navigation"]')).toBeVisible({ timeout: 5000 });
+    await page.click('button[aria-label="Close menu"]');
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     await page.goto('/does-not-exist-404-check');
     await expect(page.locator('text=Page not found')).toBeVisible({ timeout: 10000 });
+
+    await page.goto('/dashboard');
+    await page.click('button:has-text("Log out")');
+    await page.waitForURL(/.*login/, { timeout: 10000 });
 
     expect(pageErrors).toEqual([]);
   });

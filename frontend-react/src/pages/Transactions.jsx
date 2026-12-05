@@ -1,9 +1,34 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import AppShell from '../components/AppShell'
-import { Card, Skeleton, ConfirmModal, EmptyState } from '../components/UI'
-import { useToast } from '../components/ToastContext'
 import { api, ApiError } from '../api'
+import AppShell from '../components/AppShell'
+import {
+  CategoryIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  TransactionsIcon,
+  TrashIcon,
+  XIcon,
+} from '../components/Icons'
+import { useToast } from '../components/ToastContext'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  DataTable,
+  Drawer,
+  EmptyPanel,
+  ErrorPanel,
+  FieldGroup,
+  FilterBar,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonBlock,
+} from '../components/ds'
+import { getCategoryMeta } from '../utils/categories'
 import { formatINR } from '../utils/format'
 
 function isValidIsoDate(val) {
@@ -18,7 +43,7 @@ export default function Transactions() {
   const [searchParams] = useSearchParams()
   const initialAccountId = searchParams.get('account_id') || ''
 
-  // Data states
+  // Data state
   const [transactions, setTransactions] = useState([])
   const [total, setTotal] = useState(0)
   const [pages, setPages] = useState(1)
@@ -49,16 +74,16 @@ export default function Transactions() {
     return () => clearTimeout(timer)
   }, [search])
 
-  // Modals
+  // Drawers & Modals
   const [addModalOpen, setAddModalOpen] = useState(false)
-  const [addTab, setAddTab] = useState('manual') // 'manual' or 'transfer'
+  const [addTab, setAddTab] = useState('manual')
   const [editTx, setEditTx] = useState(null)
   const [categoryCorrectionTx, setCategoryCorrectionTx] = useState(null)
   const [deleteTx, setDeleteTx] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState(null)
 
-  // Manual Tx Form
+  // Manual Transaction Form
   const [txDate, setTxDate] = useState(new Date().toISOString().slice(0, 10))
   const [txDesc, setTxDesc] = useState('')
   const [txMerchant, setTxMerchant] = useState('')
@@ -67,7 +92,7 @@ export default function Transactions() {
   const [txAccountId, setTxAccountId] = useState('')
   const [txCategoryId, setTxCategoryId] = useState('')
 
-  // Transfer Form
+  // Internal Transfer Form
   const [transferFromId, setTransferFromId] = useState('')
   const [transferToId, setTransferToId] = useState('')
   const [transferAmount, setTransferAmount] = useState('')
@@ -78,7 +103,6 @@ export default function Transactions() {
   const [newCategoryId, setNewCategoryId] = useState('')
   const [applyToFuture, setApplyToFuture] = useState(false)
 
-  // Fetch Lookups (Accounts and Categories)
   useEffect(() => {
     async function loadLookups() {
       try {
@@ -103,7 +127,6 @@ export default function Transactions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Fetch Transactions
   const fetchTransactions = useCallback(async () => {
     try {
       setError(null)
@@ -183,29 +206,31 @@ export default function Transactions() {
   }
 
   const hasActiveFilters = Boolean(
-    search || selectedAccount || selectedCategory || selectedType || startDate || endDate
+    search || selectedAccount || selectedCategory || selectedType || startDate || endDate,
   )
 
-  // Reset pagination on filter change
   function handleFilterChange(setter, val) {
     setter(val)
     setPage(1)
   }
 
-  // Open Add Modal
-  function handleOpenAdd() {
-    setTxDate(new Date().toISOString().slice(0, 10))
+  function handleOpenAdd(initialTab = 'manual') {
+    const today = new Date().toISOString().slice(0, 10)
+    setAddTab(initialTab)
+    setTxDate(today)
     setTxDesc('')
     setTxMerchant('')
     setTxAmount('')
     setTxType('debit')
-    if (accounts.length > 0) setTxAccountId(String(accounts[0].id))
+    if (accounts.length > 0 && !txAccountId) setTxAccountId(String(accounts[0].id))
     setTxCategoryId('')
+    setTransferDate(today)
+    setTransferAmount('')
+    setTransferDesc('Account Transfer')
     setActionError(null)
     setAddModalOpen(true)
   }
 
-  // Submit Manual Transaction
   async function handleCreateTx(e) {
     e.preventDefault()
     try {
@@ -223,6 +248,7 @@ export default function Transactions() {
           category_id: txCategoryId ? Number(txCategoryId) : null,
         },
       })
+      toast.success('Transaction added')
       setAddModalOpen(false)
       fetchTransactions()
     } catch (err) {
@@ -232,7 +258,6 @@ export default function Transactions() {
     }
   }
 
-  // Submit Transfer
   async function handleCreateTransfer(e) {
     e.preventDefault()
     try {
@@ -248,6 +273,7 @@ export default function Transactions() {
           description: transferDesc.trim() || 'Account Transfer',
         },
       })
+      toast.success('Internal transfer recorded')
       setAddModalOpen(false)
       fetchTransactions()
     } catch (err) {
@@ -257,7 +283,6 @@ export default function Transactions() {
     }
   }
 
-  // Open Edit Modal
   function handleOpenEdit(tx) {
     setEditTx(tx)
     setTxDate(tx.date)
@@ -270,7 +295,6 @@ export default function Transactions() {
     setActionError(null)
   }
 
-  // Submit Edit
   async function handleEditTx(e) {
     e.preventDefault()
     if (!editTx) return
@@ -289,6 +313,7 @@ export default function Transactions() {
           category_id: txCategoryId ? Number(txCategoryId) : null,
         },
       })
+      toast.success('Transaction updated')
       setEditTx(null)
       fetchTransactions()
     } catch (err) {
@@ -298,7 +323,6 @@ export default function Transactions() {
     }
   }
 
-  // Open Category Correction
   function handleOpenCategoryCorrection(tx) {
     setCategoryCorrectionTx(tx)
     setNewCategoryId(tx.category_id ? String(tx.category_id) : '')
@@ -306,7 +330,6 @@ export default function Transactions() {
     setActionError(null)
   }
 
-  // Submit Quick Category Correction
   async function handleCategoryCorrectionSubmit(e) {
     e.preventDefault()
     if (!categoryCorrectionTx) return
@@ -319,6 +342,7 @@ export default function Transactions() {
           apply_to_future: applyToFuture,
         },
       })
+      toast.success(applyToFuture ? 'Category updated and rule saved' : 'Category updated')
       setCategoryCorrectionTx(null)
       fetchTransactions()
     } catch (err) {
@@ -328,7 +352,6 @@ export default function Transactions() {
     }
   }
 
-  // Submit Delete
   async function handleDeleteConfirm() {
     if (!deleteTx) return
     try {
@@ -347,238 +370,263 @@ export default function Transactions() {
     }
   }
 
-  // Account lookup map: id -> name
   const accountMap = accounts.reduce((acc, a) => {
     acc[a.id] = a.name
     return acc
   }, {})
 
   return (
-    <AppShell>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Transactions</h1>
-            <p className="text-gray-400 text-sm mt-1">
-              Search, filter, categorize, and reconcile your normalized transactions.
-            </p>
-          </div>
-          <button
-            onClick={handleOpenAdd}
-            className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-sm transition-colors flex items-center gap-2 self-start sm:self-auto shadow-sm"
-          >
-            <span>+ Add Transaction</span>
-          </button>
-        </div>
+    <AppShell surface="light">
+      <div className="max-w-[1380px] mx-auto space-y-5">
+        {/* Page Header */}
+        <PageHeader
+          title="Transactions"
+          description="Search, filter, categorize, and reconcile your normalized transaction ledger."
+          badge={<Badge variant="neutral">{total} recorded</Badge>}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => handleOpenAdd('transfer')}>
+                <TransactionsIcon className="w-4 h-4 text-[#047857]" />
+                <span>Account Transfer</span>
+              </Button>
+              <Button onClick={() => handleOpenAdd('manual')}>
+                <PlusIcon className="w-4 h-4" />
+                <span>Add Transaction</span>
+              </Button>
+            </>
+          }
+        />
 
         {/* Filter Bar */}
-        <Card className="p-4 space-y-3">
+        <FilterBar className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* Search */}
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              <label htmlFor="tx-filter-search" className="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">
                 Search
               </label>
-              <input
-                type="text"
-                placeholder="Description or merchant..."
-                value={search}
-                onChange={(e) => handleFilterChange(setSearch, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-mint"
-              />
+              <div className="relative">
+                <SearchIcon className="w-4 h-4 text-[#98A2B3] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  id="tx-filter-search"
+                  type="text"
+                  placeholder="Description or merchant..."
+                  value={search}
+                  onChange={(e) => handleFilterChange(setSearch, e.target.value)}
+                  className="pl-9 py-1.5 text-xs"
+                />
+              </div>
             </div>
 
-            {/* Account Filter */}
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              <label htmlFor="tx-filter-account" className="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">
                 Account
               </label>
-              <select
+              <Select
+                id="tx-filter-account"
                 value={selectedAccount}
                 onChange={(e) => handleFilterChange(setSelectedAccount, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               >
                 <option value="">All Accounts</option>
                 {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
+                  <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            {/* Category Filter */}
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              <label htmlFor="tx-filter-category" className="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">
                 Category
               </label>
-              <select
+              <Select
+                id="tx-filter-category"
                 value={selectedCategory}
                 onChange={(e) => handleFilterChange(setSelectedCategory, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               >
                 <option value="">All Categories</option>
                 {categories.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
+                  <option key={c.id} value={c.name}>{c.name}</option>
                 ))}
-              </select>
+              </Select>
             </div>
 
-            {/* Type Filter */}
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+              <label htmlFor="tx-filter-type" className="block text-[11px] font-semibold uppercase tracking-wider text-[#667085] mb-1">
                 Type
               </label>
-              <select
+              <Select
+                id="tx-filter-type"
                 value={selectedType}
                 onChange={(e) => handleFilterChange(setSelectedType, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               >
                 <option value="">All Types</option>
                 <option value="debit">Debits (Spend)</option>
                 <option value="credit">Credits (Income)</option>
-              </select>
+              </Select>
             </div>
           </div>
 
-          {/* Date Range & Sorting */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-gray-800">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#E4E7EC]">
             <div>
-              <label className="block text-[11px] text-gray-400 mb-1">From Date</label>
-              <input
+              <label htmlFor="tx-filter-from" className="block text-[11px] font-medium text-[#667085] mb-1">
+                From Date
+              </label>
+              <Input
+                id="tx-filter-from"
                 type="date"
                 value={startDate}
                 onChange={(e) => handleFilterChange(setStartDate, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-2 py-1 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-gray-400 mb-1">To Date</label>
-              <input
+              <label htmlFor="tx-filter-to" className="block text-[11px] font-medium text-[#667085] mb-1">
+                To Date
+              </label>
+              <Input
+                id="tx-filter-to"
                 type="date"
                 value={endDate}
                 onChange={(e) => handleFilterChange(setEndDate, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-2 py-1 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-gray-400 mb-1">Sort By</label>
-              <select
+              <label htmlFor="tx-filter-sort" className="block text-[11px] font-medium text-[#667085] mb-1">
+                Sort By
+              </label>
+              <Select
+                id="tx-filter-sort"
                 value={sortBy}
                 onChange={(e) => handleFilterChange(setSortBy, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-2 py-1 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               >
                 <option value="date">Date</option>
                 <option value="amount">Amount</option>
-              </select>
+              </Select>
             </div>
             <div>
-              <label className="block text-[11px] text-gray-400 mb-1">Order</label>
-              <select
+              <label htmlFor="tx-filter-order" className="block text-[11px] font-medium text-[#667085] mb-1">
+                Order
+              </label>
+              <Select
+                id="tx-filter-order"
                 value={sortOrder}
                 onChange={(e) => handleFilterChange(setSortOrder, e.target.value)}
-                className="w-full bg-navy border border-gray-700 rounded-xl px-2 py-1 text-xs text-white focus:outline-none focus:border-mint"
+                className="py-1.5 text-xs"
               >
                 <option value="desc">Descending</option>
                 <option value="asc">Ascending</option>
-              </select>
+              </Select>
             </div>
           </div>
 
           {hasActiveFilters && (
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="text-xs text-mint hover:underline font-semibold"
-              >
-                Clear Filters
-              </button>
+            <div className="flex items-center justify-between pt-2 border-t border-[#E4E7EC]">
+              <span className="text-xs text-[#667085]">
+                Showing filtered results ({total} match{total === 1 ? '' : 'es'})
+              </span>
+              <Button variant="ghost" size="sm" onClick={handleClearFilters}>
+                <XIcon className="w-3.5 h-3.5" />
+                <span>Clear Filters</span>
+              </Button>
             </div>
           )}
-        </Card>
+        </FilterBar>
 
-        {/* Transactions Table Area */}
+        {error && <ErrorPanel message={error} />}
+
+        {/* Ledger Content */}
         {loading ? (
-          <Card className="p-6">
-            <Skeleton className="h-6 w-1/4 mb-4" />
-            <div className="space-y-3">
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
-              <Skeleton className="h-12 w-full" />
+          <DataTable>
+            <div className="p-5 space-y-3">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <SkeletonBlock key={i} className="h-11 w-full" />
+              ))}
             </div>
-          </Card>
-        ) : error ? (
-          <div className="bg-coral/10 border border-coral/30 rounded-2xl p-6 text-center text-coral">
-            <p>{error}</p>
-            <button onClick={fetchTransactions} className="mt-3 text-sm underline font-semibold">
-              Retry
-            </button>
-          </div>
+          </DataTable>
         ) : transactions.length === 0 ? (
-          <Card className="py-12">
-            <EmptyState
-              title="No Transactions Found"
-              description="No transactions match your current filters. Try resetting filters or adding a new manual transaction."
+          <DataTable>
+            <EmptyPanel
+              icon={<TransactionsIcon className="w-5 h-5" />}
+              title="No transactions match"
+              description={
+                hasActiveFilters
+                  ? 'No ledger entries matched your current search or date filters. Try clearing active filters.'
+                  : 'Add a manual transaction or import a bank statement to populate your ledger.'
+              }
               action={
-                <button onClick={handleOpenAdd} className="bg-mint text-navy font-semibold px-4 py-2 rounded-xl text-sm">
-                  Add Transaction
-                </button>
+                hasActiveFilters ? (
+                  <Button variant="secondary" onClick={handleClearFilters}>Clear Filters</Button>
+                ) : (
+                  <Button onClick={() => handleOpenAdd('manual')}>+ Add Transaction</Button>
+                )
               }
             />
-          </Card>
+          </DataTable>
         ) : (
-          <Card className="overflow-hidden p-0">
-            {/* Mobile Stacked Cards */}
-            <div className="md:hidden divide-y divide-gray-800">
+          <>
+            {/* Mobile & Tablet Compact Cards (< lg) */}
+            <div className="lg:hidden grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {transactions.map((tx) => {
                 const isCredit = tx.type === 'credit'
-                const isTransfer = tx.classification === 'transfer'
-                const isOverlap = tx.import_metadata?.is_overlap === true
+                const isTransfer = Boolean(tx.transfer_group_id)
+                const isOverlap = Boolean(tx.import_metadata?.is_overlap)
+                const catMeta = getCategoryMeta(tx.category)
+
                 return (
-                  <div key={tx.id} className="p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium text-white text-sm break-words">{tx.description}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">
-                          <span className="font-mono">{tx.date}</span>
-                          {' · '}
-                          <span>{tx.account_id ? accountMap[tx.account_id] || 'Account' : '—'}</span>
-                        </p>
+                  <div
+                    key={tx.id}
+                    className="bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${catMeta.badgeClass}`}>
+                          <CategoryIcon category={tx.category} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#172B26] truncate">{tx.description}</p>
+                          <p className="text-xs text-[#667085] mt-0.5 tabular-nums">
+                            {tx.date} · {tx.account_id ? accountMap[tx.account_id] || 'Account' : 'Unassigned'}
+                          </p>
+                        </div>
                       </div>
-                      <span className={`font-semibold font-mono text-sm whitespace-nowrap ${
-                        isCredit ? 'text-mint' : 'text-white'
-                      }`}>
+                      <span className={`text-sm font-semibold tabular-nums shrink-0 ${isCredit ? 'text-[#047857]' : 'text-[#172B26]'}`}>
                         {isCredit ? '+' : '−'}{formatINR(tx.amount)}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E4E7EC]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
+                          type="button"
                           onClick={() => handleOpenCategoryCorrection(tx)}
-                          className="bg-navy border border-gray-700 hover:border-mint text-gray-300 px-2 py-0.5 rounded-lg text-xs"
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium ${catMeta.badgeClass}`}
                         >
-                          {tx.category} ✎
+                          <span>{tx.category}</span>
+                          <PencilIcon className="w-2.5 h-2.5 opacity-70" />
                         </button>
-                        {isTransfer && (
-                          <span className="bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] px-1.5 py-0.5 rounded">
-                            Transfer
-                          </span>
-                        )}
-                        {isOverlap && (
-                          <span className="bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] px-1.5 py-0.5 rounded">
-                            Overlap
-                          </span>
-                        )}
+                        {isTransfer && <Badge variant="info">Transfer</Badge>}
+                        {isOverlap && <Badge variant="warning">Overlap Duplicate</Badge>}
+                        {tx.import_metadata?.is_user_override && <Badge variant="primary">User</Badge>}
+                        {tx.import_metadata?.categorization_method === 'user_rule' && <Badge variant="info">Rule</Badge>}
                       </div>
-                      <div className="flex items-center gap-3 text-xs">
-                        <button onClick={() => handleOpenEdit(tx)} className="text-gray-300 hover:text-white">
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(tx)}
+                          className="text-[#667085] hover:text-[#172B26] font-medium px-2 py-1 rounded-md hover:bg-[#F6F8FA]"
+                        >
                           Edit
                         </button>
-                        <button onClick={() => setDeleteTx(tx)} className="text-coral hover:text-coral-dark font-medium">
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTx(tx)}
+                          className="text-[#DC2626] hover:bg-[#FEF2F2] font-medium px-2 py-1 rounded-md"
+                        >
                           Delete
                         </button>
                       </div>
@@ -588,565 +636,435 @@ export default function Transactions() {
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-navy/70 border-b border-gray-800 text-gray-400 uppercase tracking-wider text-[11px]">
-                  <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Description</th>
-                    <th className="px-4 py-3">Account</th>
-                    <th className="px-4 py-3">Category</th>
-                    <th className="px-4 py-3 text-right">Amount</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-800 text-gray-300">
-                  {transactions.map((tx) => {
-                    const isCredit = tx.type === 'credit'
-                    const isTransfer = tx.classification === 'transfer'
-                    const isOverlap = tx.import_metadata?.is_overlap === true
-                    return (
-                      <tr key={tx.id} className="hover:bg-navy/40 transition-colors">
-                        <td className="px-4 py-3 whitespace-nowrap font-mono text-gray-400">
-                          {tx.date}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-white truncate max-w-xs sm:max-w-md block">
-                              {tx.description}
-                            </span>
-                            {isTransfer && (
-                              <span className="bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] px-1.5 py-0.5 rounded">
-                                Transfer
-                              </span>
-                            )}
-                            {isOverlap && (
-                              <span className="bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] px-1.5 py-0.5 rounded">
-                                Overlap Duplicate
-                              </span>
-                            )}
-                          </div>
-                          {tx.merchant && (
-                            <p className="text-[11px] text-gray-500 capitalize">{tx.merchant}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-gray-400">
-                          {tx.account_id ? accountMap[tx.account_id] || 'Account' : '—'}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenCategoryCorrection(tx)}
-                              title="Click to change category"
-                              className="bg-navy border border-gray-700 hover:border-mint text-gray-300 hover:text-white px-2 py-0.5 rounded-lg text-xs transition-colors flex items-center gap-1.5"
-                            >
-                              <span>{tx.category}</span>
-                              <span className="text-[10px] text-gray-500">✎</span>
-                            </button>
-                            {tx.import_metadata?.is_user_override && (
-                              <span className="bg-mint/15 text-mint border border-mint/30 text-[9px] px-1 py-0.5 rounded font-medium" title="Manually overridden by user">
-                                User
-                              </span>
-                            )}
-                            {tx.import_metadata?.categorization_method === 'user_rule' && (
-                              <span className="bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[9px] px-1 py-0.5 rounded font-medium" title="Categorized by user rule">
-                                Rule
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className={`px-4 py-3 whitespace-nowrap text-right font-semibold font-mono text-sm ${
-                          isCredit ? 'text-mint' : 'text-white'
-                        }`}>
-                          {isCredit ? '+' : '−'}
-                          {formatINR(tx.amount)}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-right space-x-2">
-                          <button
-                            onClick={() => handleOpenEdit(tx)}
-                            className="text-gray-400 hover:text-white transition-colors"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => setDeleteTx(tx)}
-                            className="text-coral hover:text-coral-dark font-medium transition-colors"
-                          >
-                            Delete
-                          </button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {/* Desktop Clean SaaS Table (>= lg) */}
+            <DataTable className="hidden lg:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-[#F9FAFB] border-b border-[#E4E7EC]">
+                    <tr className="text-[11px] font-semibold uppercase tracking-wider text-[#667085]">
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Transaction</th>
+                      <th className="py-2.5 px-3">Account</th>
+                      <th className="py-2.5 px-3">Category</th>
+                      <th className="py-2.5 px-3 text-right">Amount</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4E7EC] text-sm">
+                    {transactions.map((tx) => {
+                      const isCredit = tx.type === 'credit'
+                      const isTransfer = Boolean(tx.transfer_group_id)
+                      const isOverlap = Boolean(tx.import_metadata?.is_overlap)
+                      const catMeta = getCategoryMeta(tx.category)
 
-            {/* Pagination Controls */}
-            <div className="bg-navy/70 border-t border-gray-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
-              <div>
-                Showing <span className="font-semibold text-white">{transactions.length}</span> of{' '}
-                <span className="font-semibold text-white">{total}</span> transactions
+                      return (
+                        <tr key={tx.id} className="hover:bg-[#F6F8FA] transition-colors">
+                          <td className="py-2.5 px-3 whitespace-nowrap text-xs text-[#667085] tabular-nums">
+                            {tx.date}
+                          </td>
+
+                          <td className="py-2.5 px-3 max-w-[210px] xl:max-w-sm">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-medium text-[#172B26] truncate max-w-[190px] xl:max-w-[290px]" title={tx.description}>
+                                {tx.description}
+                              </span>
+                              {isTransfer && <Badge variant="info">Transfer</Badge>}
+                              {isOverlap && <Badge variant="warning">Overlap Duplicate</Badge>}
+                            </div>
+                            {tx.merchant && (
+                              <p className="text-xs text-[#667085] mt-0.5 capitalize truncate">{tx.merchant}</p>
+                            )}
+                          </td>
+
+                          <td className="py-2.5 px-3 whitespace-nowrap text-xs text-[#475467] max-w-[140px] truncate">
+                            {tx.account_id ? accountMap[tx.account_id] || 'Account' : '—'}
+                          </td>
+
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenCategoryCorrection(tx)}
+                                title="Click to change category"
+                                className={`inline-flex items-center gap-1.5 border px-2 py-0.5 rounded-md text-xs font-medium transition-opacity hover:opacity-85 ${catMeta.badgeClass}`}
+                              >
+                                <CategoryIcon category={tx.category} className="w-3 h-3" />
+                                <span>{tx.category}</span>
+                                <PencilIcon className="w-2.5 h-2.5 opacity-60" />
+                              </button>
+                              {tx.import_metadata?.is_user_override && (
+                                <Badge variant="primary">User</Badge>
+                              )}
+                              {tx.import_metadata?.categorization_method === 'user_rule' && (
+                                <Badge variant="info">Rule</Badge>
+                              )}
+                            </div>
+                          </td>
+
+                          <td
+                            className={`py-2.5 px-3 whitespace-nowrap text-right font-semibold tabular-nums ${
+                              isCredit ? 'text-[#047857]' : 'text-[#172B26]'
+                            }`}
+                          >
+                            {isCredit ? '+' : '−'}{formatINR(tx.amount)}
+                          </td>
+
+                          <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(tx)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#667085] hover:text-[#172B26] px-2 py-1 rounded-md hover:bg-[#E4E7EC]/50 transition-colors"
+                              >
+                                <PencilIcon className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTx(tx)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] px-2 py-1 rounded-md transition-colors"
+                              >
+                                <TrashIcon className="w-3 h-3" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <div className="flex items-center gap-3 whitespace-nowrap">
-                <button
+            </DataTable>
+
+            {/* Pagination Footer */}
+            <div className="bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#667085] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+              <div>
+                Showing <span className="font-semibold text-[#172B26] tabular-nums">{transactions.length}</span> of{' '}
+                <span className="font-semibold text-[#172B26] tabular-nums">{total}</span> transactions
+              </div>
+              <div className="flex items-center gap-2.5 whitespace-nowrap">
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-2.5 py-1 rounded-lg border border-gray-700 bg-navy hover:border-gray-600 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Previous
-                </button>
-                <span>
-                  Page <span className="font-semibold text-white">{page}</span> of{' '}
-                  <span className="font-semibold text-white">{pages}</span>
+                </Button>
+                <span className="tabular-nums">
+                  Page <span className="font-semibold text-[#172B26]">{page}</span> of{' '}
+                  <span className="font-semibold text-[#172B26]">{pages}</span>
                 </span>
-                <button
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={page >= pages}
                   onClick={() => setPage((p) => Math.min(pages, p + 1))}
-                  className="px-2.5 py-1 rounded-lg border border-gray-700 bg-navy hover:border-gray-600 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Next
-                </button>
+                </Button>
               </div>
             </div>
-          </Card>
+          </>
         )}
       </div>
 
-      {/* Add Transaction Modal */}
-      {addModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-md">
-            <h3 className="text-white font-semibold text-lg">Add Transaction</h3>
-
-            {/* Tabs */}
-            <div className="mt-3 flex rounded-xl bg-navy p-1 border border-gray-700 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setAddTab('manual')}
-                className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                  addTab === 'manual' ? 'bg-mint text-navy' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                Manual Transaction
-              </button>
-              <button
-                type="button"
-                onClick={() => setAddTab('transfer')}
-                className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                  addTab === 'transfer' ? 'bg-mint text-navy' : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                Account Transfer
-              </button>
-            </div>
-
-            {actionError && (
-              <div className="bg-coral/10 border border-coral/30 rounded-xl p-3 text-coral text-xs mt-3">
-                {actionError}
-              </div>
-            )}
-
-            {addTab === 'manual' ? (
-              <form onSubmit={handleCreateTx} className="mt-4 space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Date *</label>
-                    <input
-                      type="date"
-                      required
-                      value={txDate}
-                      onChange={(e) => setTxDate(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Type *</label>
-                    <select
-                      value={txType}
-                      onChange={(e) => setTxType(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    >
-                      <option value="debit">Debit (Expense)</option>
-                      <option value="credit">Credit (Income)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Description *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Swiggy, Netflix, Salary"
-                    value={txDesc}
-                    onChange={(e) => setTxDesc(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Amount (₹) *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="0.00"
-                      value={txAmount}
-                      onChange={(e) => setTxAmount(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Merchant</label>
-                    <input
-                      type="text"
-                      placeholder="Optional"
-                      value={txMerchant}
-                      onChange={(e) => setTxMerchant(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Account</label>
-                    <select
-                      value={txAccountId}
-                      onChange={(e) => setTxAccountId(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    >
-                      <option value="">Unassigned</option>
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Category</label>
-                    <select
-                      value={txCategoryId}
-                      onChange={(e) => setTxCategoryId(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    >
-                      <option value="">Auto-categorize</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                  <button
-                    type="button"
-                    onClick={() => setAddModalOpen(false)}
-                    className="bg-navy border border-gray-700 text-gray-300 px-4 py-2 rounded-xl text-xs"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-xs transition-colors"
-                  >
-                    {actionLoading ? 'Saving...' : 'Add Transaction'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleCreateTransfer} className="mt-4 space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">From Account *</label>
-                    <select
-                      required
-                      value={transferFromId}
-                      onChange={(e) => setTransferFromId(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">To Account *</label>
-                    <select
-                      required
-                      value={transferToId}
-                      onChange={(e) => setTransferToId(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    >
-                      {accounts.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Amount (₹) *</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="0.00"
-                      value={transferAmount}
-                      onChange={(e) => setTransferAmount(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Date *</label>
-                    <input
-                      type="date"
-                      required
-                      value={transferDate}
-                      onChange={(e) => setTransferDate(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Note / Description</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Credit Card payment"
-                    value={transferDesc}
-                    onChange={(e) => setTransferDesc(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-
-                <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                  <button
-                    type="button"
-                    onClick={() => setAddModalOpen(false)}
-                    className="bg-navy border border-gray-700 text-gray-300 px-4 py-2 rounded-xl text-xs"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-xs transition-colors"
-                  >
-                    {actionLoading ? 'Transferring...' : 'Execute Transfer'}
-                  </button>
-                </div>
-              </form>
-            )}
+      {/* Add Transaction / Internal Transfer Slide-over Drawer */}
+      <Drawer
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        title={addTab === 'transfer' ? 'Record Account Transfer' : 'Add Transaction'}
+        subtitle={
+          addTab === 'transfer'
+            ? 'Move funds between two accounts cleanly without inflating income or expenses.'
+            : 'Record a manual debit or credit transaction on an account ledger.'
+        }
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex rounded-lg bg-[#F6F8FA] p-1 border border-[#E4E7EC] text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => { setAddTab('manual'); setActionError(null) }}
+              className={`flex-1 py-1.5 rounded-md transition-colors ${
+                addTab === 'manual' ? 'bg-[#FFFFFF] text-[#172B26] shadow-xs font-semibold' : 'text-[#667085] hover:text-[#172B26]'
+              }`}
+            >
+              Manual Transaction
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAddTab('transfer'); setActionError(null) }}
+              className={`flex-1 py-1.5 rounded-md transition-colors ${
+                addTab === 'transfer' ? 'bg-[#FFFFFF] text-[#172B26] shadow-xs font-semibold' : 'text-[#667085] hover:text-[#172B26]'
+              }`}
+            >
+              Account Transfer
+            </button>
           </div>
-        </div>
-      )}
 
-      {/* Edit Transaction Modal */}
-      {editTx && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-md">
-            <h3 className="text-white font-semibold text-lg">Edit Transaction</h3>
+          {actionError && <ErrorPanel message={actionError} />}
 
-            {actionError && (
-              <div className="bg-coral/10 border border-coral/30 rounded-xl p-3 text-coral text-xs mt-3">
-                {actionError}
-              </div>
-            )}
-
-            <form onSubmit={handleEditTx} className="mt-4 space-y-3">
+          {addTab === 'manual' ? (
+            <form onSubmit={handleCreateTx} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={txDate}
-                    onChange={(e) => setTxDate(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Type *</label>
-                  <select
-                    value={txType}
-                    onChange={(e) => setTxType(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  >
+                <FieldGroup label="Date" htmlFor="add-tx-date" required>
+                  <Input id="add-tx-date" type="date" required value={txDate} onChange={(e) => setTxDate(e.target.value)} />
+                </FieldGroup>
+                <FieldGroup label="Type" htmlFor="add-tx-type" required>
+                  <Select id="add-tx-type" value={txType} onChange={(e) => setTxType(e.target.value)}>
                     <option value="debit">Debit (Expense)</option>
                     <option value="credit">Credit (Income)</option>
-                  </select>
-                </div>
+                  </Select>
+                </FieldGroup>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Description *</label>
-                <input
+              <FieldGroup label="Description" htmlFor="add-tx-desc" required>
+                <Input
+                  id="add-tx-desc"
                   type="text"
                   required
+                  placeholder="e.g. Swiggy, Netflix, Salary"
                   value={txDesc}
                   onChange={(e) => setTxDesc(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
                 />
-              </div>
+              </FieldGroup>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Amount (₹) *</label>
-                  <input
+                <FieldGroup label="Amount (₹)" htmlFor="add-tx-amount" required>
+                  <Input
+                    id="add-tx-amount"
                     type="number"
                     step="0.01"
                     required
+                    placeholder="0.00"
                     value={txAmount}
                     onChange={(e) => setTxAmount(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Merchant</label>
-                  <input
+                </FieldGroup>
+                <FieldGroup label="Merchant" htmlFor="add-tx-merchant">
+                  <Input
+                    id="add-tx-merchant"
                     type="text"
+                    placeholder="Optional"
                     value={txMerchant}
                     onChange={(e) => setTxMerchant(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
                   />
-                </div>
+                </FieldGroup>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Account</label>
-                  <select
-                    value={txAccountId}
-                    onChange={(e) => setTxAccountId(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  >
+                <FieldGroup label="Account" htmlFor="add-tx-account">
+                  <Select id="add-tx-account" value={txAccountId} onChange={(e) => setTxAccountId(e.target.value)}>
                     <option value="">Unassigned</option>
                     {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
+                      <option key={a.id} value={a.id}>{a.name}</option>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Category</label>
-                  <select
-                    value={txCategoryId}
-                    onChange={(e) => setTxCategoryId(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-mint"
-                  >
-                    <option value="">Keep current</option>
+                  </Select>
+                </FieldGroup>
+                <FieldGroup label="Category" htmlFor="add-tx-category">
+                  <Select id="add-tx-category" value={txCategoryId} onChange={(e) => setTxCategoryId(e.target.value)}>
+                    <option value="">Auto-categorize</option>
                     {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
+                      <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
+                </FieldGroup>
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setEditTx(null)}
-                  className="bg-navy border border-gray-700 text-gray-300 px-4 py-2 rounded-xl text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-xs transition-colors"
-                >
-                  {actionLoading ? 'Updating...' : 'Update Transaction'}
-                </button>
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-[#E4E7EC]">
+                <Button variant="secondary" onClick={() => setAddModalOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={actionLoading}>
+                  {actionLoading ? 'Saving...' : 'Add Transaction'}
+                </Button>
               </div>
             </form>
-          </div>
+          ) : (
+            <form onSubmit={handleCreateTransfer} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <FieldGroup label="From Account" htmlFor="tr-from" required>
+                  <Select id="tr-from" required value={transferFromId} onChange={(e) => setTransferFromId(e.target.value)}>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </Select>
+                </FieldGroup>
+                <FieldGroup label="To Account" htmlFor="tr-to" required>
+                  <Select id="tr-to" required value={transferToId} onChange={(e) => setTransferToId(e.target.value)}>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </Select>
+                </FieldGroup>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <FieldGroup label="Amount (₹)" htmlFor="tr-amount" required>
+                  <Input
+                    id="tr-amount"
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="0.00"
+                    value={transferAmount}
+                    onChange={(e) => setTransferAmount(e.target.value)}
+                  />
+                </FieldGroup>
+                <FieldGroup label="Date" htmlFor="tr-date" required>
+                  <Input id="tr-date" type="date" required value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
+                </FieldGroup>
+              </div>
+
+              <FieldGroup label="Note / Description" htmlFor="tr-desc">
+                <Input
+                  id="tr-desc"
+                  type="text"
+                  placeholder="e.g. Credit Card settlement"
+                  value={transferDesc}
+                  onChange={(e) => setTransferDesc(e.target.value)}
+                />
+              </FieldGroup>
+
+              <div className="flex justify-end gap-2.5 pt-4 border-t border-[#E4E7EC]">
+                <Button variant="secondary" onClick={() => setAddModalOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={actionLoading}>
+                  {actionLoading ? 'Transferring...' : 'Execute Transfer'}
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
-      )}
+      </Drawer>
+
+      {/* Edit Transaction Drawer */}
+      <Drawer
+        open={Boolean(editTx)}
+        onClose={() => setEditTx(null)}
+        title="Edit Transaction"
+        subtitle={editTx ? editTx.description : ''}
+        maxWidth="max-w-md"
+      >
+        {editTx && (
+          <form onSubmit={handleEditTx} className="space-y-4">
+            {actionError && <ErrorPanel message={actionError} />}
+
+            <div className="grid grid-cols-2 gap-3">
+              <FieldGroup label="Date" htmlFor="edit-tx-date" required>
+                <Input id="edit-tx-date" type="date" required value={txDate} onChange={(e) => setTxDate(e.target.value)} />
+              </FieldGroup>
+              <FieldGroup label="Type" htmlFor="edit-tx-type" required>
+                <Select id="edit-tx-type" value={txType} onChange={(e) => setTxType(e.target.value)}>
+                  <option value="debit">Debit (Expense)</option>
+                  <option value="credit">Credit (Income)</option>
+                </Select>
+              </FieldGroup>
+            </div>
+
+            <FieldGroup label="Description" htmlFor="edit-tx-desc" required>
+              <Input id="edit-tx-desc" type="text" required value={txDesc} onChange={(e) => setTxDesc(e.target.value)} />
+            </FieldGroup>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FieldGroup label="Amount (₹)" htmlFor="edit-tx-amount" required>
+                <Input
+                  id="edit-tx-amount"
+                  type="number"
+                  step="0.01"
+                  required
+                  value={txAmount}
+                  onChange={(e) => setTxAmount(e.target.value)}
+                />
+              </FieldGroup>
+              <FieldGroup label="Merchant" htmlFor="edit-tx-merchant">
+                <Input id="edit-tx-merchant" type="text" value={txMerchant} onChange={(e) => setTxMerchant(e.target.value)} />
+              </FieldGroup>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FieldGroup label="Account" htmlFor="edit-tx-account">
+                <Select id="edit-tx-account" value={txAccountId} onChange={(e) => setTxAccountId(e.target.value)}>
+                  <option value="">Unassigned</option>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </Select>
+              </FieldGroup>
+              <FieldGroup label="Category" htmlFor="edit-tx-category">
+                <Select id="edit-tx-category" value={txCategoryId} onChange={(e) => setTxCategoryId(e.target.value)}>
+                  <option value="">Keep current</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </Select>
+              </FieldGroup>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-4 border-t border-[#E4E7EC]">
+              <Button variant="secondary" onClick={() => setEditTx(null)}>Cancel</Button>
+              <Button type="submit" disabled={actionLoading}>
+                {actionLoading ? 'Updating...' : 'Update Transaction'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Drawer>
 
       {/* Quick Category Correction Modal */}
-      {categoryCorrectionTx && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-sm">
-            <h3 className="text-white font-semibold text-base">Quick Category Correction</h3>
-            <p className="text-gray-400 text-xs mt-1 truncate">
-              {categoryCorrectionTx.description}
-            </p>
+      <Modal
+        open={Boolean(categoryCorrectionTx)}
+        onClose={() => setCategoryCorrectionTx(null)}
+        title="Quick Category Correction"
+        subtitle={categoryCorrectionTx ? categoryCorrectionTx.description : ''}
+        maxWidth="max-w-sm"
+      >
+        {categoryCorrectionTx && (
+          <form onSubmit={handleCategoryCorrectionSubmit} className="space-y-4">
+            {actionError && <ErrorPanel message={actionError} />}
 
-            <form onSubmit={handleCategoryCorrectionSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Select Category</label>
-                <select
-                  required
-                  value={newCategoryId}
-                  onChange={(e) => setNewCategoryId(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-mint"
-                >
-                  <option value="">Choose Category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.category_type})
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <FieldGroup label="Select Category" htmlFor="quick-cat-select" required>
+              <Select
+                id="quick-cat-select"
+                required
+                value={newCategoryId}
+                onChange={(e) => setNewCategoryId(e.target.value)}
+              >
+                <option value="">Choose Category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.category_type})
+                  </option>
+                ))}
+              </Select>
+            </FieldGroup>
 
-              {/* Explicit choice: apply only to this txn vs future matching imports */}
-              <div className="pt-1">
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-gray-300">
-                  <input
-                    type="checkbox"
-                    checked={applyToFuture}
-                    onChange={(e) => setApplyToFuture(e.target.checked)}
-                    className="mt-0.5 rounded border-gray-700 bg-navy text-mint focus:ring-mint focus:ring-offset-navy"
-                  />
-                  <span>
-                    <b className="text-white block font-medium">Apply to future imports</b>
-                    <span className="text-[11px] text-gray-400 block mt-0.5">
-                      Create a persistent rule for "{categoryCorrectionTx.merchant || categoryCorrectionTx.description.slice(0, 24)}"
-                    </span>
-                  </span>
-                </label>
-              </div>
+            <label className="flex items-start gap-2.5 cursor-pointer rounded-lg border border-[#E4E7EC] bg-[#F6F8FA] p-3 text-xs text-[#172B26]">
+              <input
+                type="checkbox"
+                checked={applyToFuture}
+                onChange={(e) => setApplyToFuture(e.target.checked)}
+                className="mt-0.5 rounded border-[#E4E7EC] text-[#047857] focus:ring-[#047857]"
+              />
+              <span>
+                <span className="font-semibold block">Apply to future imports</span>
+                <span className="text-[11px] text-[#667085] block mt-0.5">
+                  Create a persistent rule for &ldquo;{categoryCorrectionTx.merchant || categoryCorrectionTx.description.slice(0, 24)}&rdquo;
+                </span>
+              </span>
+            </label>
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setCategoryCorrectionTx(null)}
-                  className="bg-navy border border-gray-700 text-gray-300 px-3 py-1.5 rounded-xl text-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="bg-mint hover:bg-mint-dark text-navy font-semibold px-3 py-1.5 rounded-xl text-xs transition-colors"
-                >
-                  {actionLoading ? 'Saving...' : 'Apply Category'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E4E7EC]">
+              <Button variant="secondary" size="sm" onClick={() => setCategoryCorrectionTx(null)}>Cancel</Button>
+              <Button type="submit" size="sm" disabled={actionLoading}>
+                {actionLoading ? 'Saving...' : 'Apply Category'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
         open={Boolean(deleteTx)}
         title="Delete Transaction"
         message={
