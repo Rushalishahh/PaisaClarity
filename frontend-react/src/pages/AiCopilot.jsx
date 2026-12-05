@@ -1,6 +1,18 @@
 import { useEffect, useState, useRef } from 'react'
 import AppShell from '../components/AppShell'
+import { ConfirmModal } from '../components/UI'
 import { api, ApiError } from '../api'
+
+function formatCopilotMessage(content) {
+  if (!content) return { body: '', disclaimer: '' }
+  const parts = content.split(/\n+---\n+/)
+  if (parts.length > 1) {
+    const disclaimerRaw = parts.slice(1).join('\n').trim()
+    const cleanDisclaimer = disclaimerRaw.replace(/^\*+|\*+$/g, '').trim()
+    return { body: parts[0].trim(), disclaimer: cleanDisclaimer }
+  }
+  return { body: content, disclaimer: '' }
+}
 
 const PROMPT_SUGGESTIONS = [
   {
@@ -43,6 +55,7 @@ export default function AiCopilot() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [deleteConvTarget, setDeleteConvTarget] = useState(null)
 
   const messagesEndRef = useRef(null)
 
@@ -117,10 +130,10 @@ export default function AiCopilot() {
     try {
       const res = await api('/ai/chat', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           prompt: text,
           conversation_id: activeConvId || undefined,
-        }),
+        },
       })
 
       const assistantMsg = {
@@ -128,6 +141,7 @@ export default function AiCopilot() {
         role: 'assistant',
         content: res.response,
         tool_calls: res.tool_calls || [],
+        is_mock: Boolean(res.is_mock),
         created_at: new Date().toISOString(),
       }
       setMessages((prev) => [...prev, assistantMsg])
@@ -155,9 +169,10 @@ export default function AiCopilot() {
     setInputPrompt('')
   }
 
-  async function handleDeleteConversation(e, convId) {
-    e.stopPropagation()
-    if (!window.confirm('Delete this conversation history?')) return
+  async function handleConfirmDeleteConversation() {
+    if (!deleteConvTarget) return
+    const convId = deleteConvTarget
+    setDeleteConvTarget(null)
     try {
       await api(`/ai/conversations/${convId}`, { method: 'DELETE' })
       setConversations((prev) => prev.filter((c) => c.id !== convId))
@@ -221,9 +236,13 @@ export default function AiCopilot() {
                   >
                     <span className="truncate flex-1">{c.title || 'Conversation'}</span>
                     <button
-                      onClick={(e) => handleDeleteConversation(e, c.id)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setDeleteConvTarget(c.id)
+                      }}
                       title="Delete conversation"
-                      className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 px-1 ml-1 transition"
+                      aria-label={`Delete conversation ${c.title || 'Conversation'}`}
+                      className="opacity-70 md:opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-400 px-1 ml-1 transition"
                     >
                       🗑
                     </button>
@@ -249,6 +268,7 @@ export default function AiCopilot() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setSidebarOpen(true)}
+                aria-label="Open discussions list"
                 className="md:hidden text-slate-400 hover:text-white p-1 rounded-lg border border-slate-700"
               >
                 ☰
@@ -318,6 +338,8 @@ export default function AiCopilot() {
             ) : (
               messages.map((m) => {
                 const isUser = m.role === 'user'
+                const showMockBadge = !isUser && (m.is_mock || (m.content || '').includes('[Mock AI'))
+                const formatted = isUser ? { body: m.content, disclaimer: '' } : formatCopilotMessage(m.content)
                 return (
                   <div key={m.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                     <div
@@ -327,10 +349,15 @@ export default function AiCopilot() {
                           : 'bg-slate-800/90 text-slate-100 rounded-bl-none border border-slate-700/70 shadow-sm'
                       }`}
                     >
-                      {/* Tool Calls Badges */}
-                      {!isUser && m.tool_calls && m.tool_calls.length > 0 && (
+                      {/* Tool Calls & Mock Mode Badges */}
+                      {!isUser && (showMockBadge || (m.tool_calls && m.tool_calls.length > 0)) && (
                         <div className="flex flex-wrap gap-1.5 mb-2.5 pb-2 border-b border-slate-700/60">
-                          {m.tool_calls.map((tc, idx) => (
+                          {showMockBadge && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
+                              Mock AI (Offline Demo)
+                            </span>
+                          )}
+                          {(m.tool_calls || []).map((tc, idx) => (
                             <span
                               key={idx}
                               className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-emerald-300 border border-emerald-500/20 font-mono"
@@ -341,7 +368,12 @@ export default function AiCopilot() {
                         </div>
                       )}
 
-                      <div className="whitespace-pre-wrap">{m.content}</div>
+                      <div className="whitespace-pre-wrap">{formatted.body}</div>
+                      {formatted.disclaimer && (
+                        <p className="mt-2 pt-2 border-t border-slate-700/60 text-[11px] text-slate-400 italic">
+                          {formatted.disclaimer}
+                        </p>
+                      )}
 
                       {/* Highlighted Forecast Transparency Card if spending forecast tool was invoked */}
                       {!isUser && m.tool_calls && m.tool_calls.some((t) => t.tool_name === 'get_spending_forecast' && t.result) && (
@@ -425,6 +457,16 @@ export default function AiCopilot() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={deleteConvTarget !== null}
+        title="Delete conversation?"
+        message="This conversation and its message history will be permanently deleted."
+        confirmLabel="Delete"
+        danger
+        onConfirm={handleConfirmDeleteConversation}
+        onCancel={() => setDeleteConvTarget(null)}
+      />
     </AppShell>
   )
 }

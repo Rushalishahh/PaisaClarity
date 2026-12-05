@@ -78,15 +78,15 @@ def get_spending_summary(
             continue
         amt = Decimal(str(tx.amount)).quantize(Decimal("0.01"))
         cat = (tx.category or "").strip()
-        if cat in NON_SPENDING_CATEGORIES:
-            continue
 
         if tx.classification == "income":
-            tot_income += amt
-            count += 1
+            if cat != "Transfers":
+                tot_income += amt
+                count += 1
         elif tx.classification == "expense":
-            tot_expense += amt
-            count += 1
+            if cat not in NON_SPENDING_CATEGORIES:
+                tot_expense += amt
+                count += 1
 
     net_cashflow = tot_income - tot_expense
     savings_rate = (
@@ -253,14 +253,14 @@ def get_monthly_cashflow(
         if meta.get("is_overlap") is True:
             continue
         cat = (tx.category or "").strip()
-        if cat in NON_SPENDING_CATEGORIES:
-            continue
         key = tx.date.strftime("%Y-%m")
         amt = Decimal(str(tx.amount)).quantize(Decimal("0.01"))
         if tx.classification == "income":
-            monthly_map[key]["income"] += amt
+            if cat != "Transfers":
+                monthly_map[key]["income"] += amt
         elif tx.classification == "expense":
-            monthly_map[key]["expense"] += amt
+            if cat not in NON_SPENDING_CATEGORIES:
+                monthly_map[key]["expense"] += amt
 
     sorted_keys = sorted(monthly_map.keys())
     history = []

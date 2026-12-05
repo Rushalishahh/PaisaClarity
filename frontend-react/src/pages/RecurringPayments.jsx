@@ -155,12 +155,12 @@ export default function RecurringPayments() {
       if (editingPayment) {
         await api(`/recurring/${editingPayment.id}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body: payload,
         })
       } else {
         await api('/recurring', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: payload,
         })
       }
 
@@ -453,6 +453,7 @@ export default function RecurringPayments() {
                             onClick={() => handleOpenEdit(item)}
                             className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-navy transition-colors text-xs"
                             title="Edit"
+                            aria-label={`Edit ${item.name}`}
                           >
                             ✎
                           </button>
@@ -460,6 +461,7 @@ export default function RecurringPayments() {
                             onClick={() => setDeleteTarget(item)}
                             className="p-1.5 text-rose-400 hover:text-white rounded-lg hover:bg-rose-500/20 transition-colors text-xs"
                             title="Delete"
+                            aria-label={`Delete ${item.name}`}
                           >
                             ✕
                           </button>

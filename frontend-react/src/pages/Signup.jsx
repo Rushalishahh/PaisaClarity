@@ -34,13 +34,20 @@ function Signup() {
   return (
     <div className="min-h-screen bg-navy flex items-center justify-center px-4">
       <div className="w-full max-w-md bg-navy-light rounded-3xl p-8 shadow-2xl">
+        <div className="mb-4">
+          <Link to="/" className="text-xs text-gray-400 hover:text-mint transition-colors">
+            ← Back to home
+          </Link>
+        </div>
         <h1 className="text-3xl font-bold text-white mb-1">Create your account</h1>
         <p className="text-gray-400 mb-8">Start tracking your finances in minutes</p>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Full name</label>
+            <label htmlFor="signup-name" className="block text-sm text-gray-300 mb-1.5">Full name</label>
             <input
+              id="signup-name"
+              name="full_name"
               type="text"
               autoComplete="name"
               value={fullName}
@@ -52,8 +59,10 @@ function Signup() {
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Email</label>
+            <label htmlFor="signup-email" className="block text-sm text-gray-300 mb-1.5">Email</label>
             <input
+              id="signup-email"
+              name="email"
               type="email"
               autoComplete="username"
               value={email}
@@ -65,8 +74,10 @@ function Signup() {
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Password</label>
+            <label htmlFor="signup-password" className="block text-sm text-gray-300 mb-1.5">Password</label>
             <input
+              id="signup-password"
+              name="password"
               type="password"
               autoComplete="new-password"
               value={password}

@@ -2,10 +2,19 @@ import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { Card, Skeleton, ConfirmModal, EmptyState } from '../components/UI'
+import { useToast } from '../components/ToastContext'
 import { api, ApiError } from '../api'
 import { formatINR } from '../utils/format'
 
+function isValidIsoDate(val) {
+  if (!val) return true
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false
+  const year = Number(val.slice(0, 4))
+  return year >= 1900 && year <= 2100
+}
+
 export default function Transactions() {
+  const toast = useToast()
   const [searchParams] = useSearchParams()
   const initialAccountId = searchParams.get('account_id') || ''
 
@@ -24,6 +33,7 @@ export default function Transactions() {
 
   // Filters
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedAccount, setSelectedAccount] = useState(initialAccountId)
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedType, setSelectedType] = useState('')
@@ -31,6 +41,13 @@ export default function Transactions() {
   const [endDate, setEndDate] = useState('')
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState('desc')
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
   // Modals
   const [addModalOpen, setAddModalOpen] = useState(false)
@@ -96,12 +113,12 @@ export default function Transactions() {
         sort_by: sortBy,
         sort_order: sortOrder,
       })
-      if (search.trim()) params.append('search', search.trim())
+      if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim())
       if (selectedAccount) params.append('account_id', selectedAccount)
       if (selectedCategory) params.append('category', selectedCategory)
       if (selectedType) params.append('type', selectedType)
-      if (startDate) params.append('start_date', startDate)
-      if (endDate) params.append('end_date', endDate)
+      if (startDate && isValidIsoDate(startDate)) params.append('start_date', startDate)
+      if (endDate && isValidIsoDate(endDate)) params.append('end_date', endDate)
 
       const res = await api(`/transactions?${params.toString()}`)
       setTransactions(res.items || [])
@@ -112,9 +129,10 @@ export default function Transactions() {
     } finally {
       setLoading(false)
     }
-  }, [page, pageSize, sortBy, sortOrder, search, selectedAccount, selectedCategory, selectedType, startDate, endDate])
+  }, [page, pageSize, sortBy, sortOrder, debouncedSearch, selectedAccount, selectedCategory, selectedType, startDate, endDate])
 
   useEffect(() => {
+    if (!isValidIsoDate(startDate) || !isValidIsoDate(endDate)) return
     let ignore = false
     const params = new URLSearchParams({
       page: String(page),
@@ -122,7 +140,7 @@ export default function Transactions() {
       sort_by: sortBy,
       sort_order: sortOrder,
     })
-    if (search.trim()) params.append('search', search.trim())
+    if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim())
     if (selectedAccount) params.append('account_id', selectedAccount)
     if (selectedCategory) params.append('category', selectedCategory)
     if (selectedType) params.append('type', selectedType)
@@ -149,7 +167,24 @@ export default function Transactions() {
     return () => {
       ignore = true
     }
-  }, [page, pageSize, sortBy, sortOrder, search, selectedAccount, selectedCategory, selectedType, startDate, endDate])
+  }, [page, pageSize, sortBy, sortOrder, debouncedSearch, selectedAccount, selectedCategory, selectedType, startDate, endDate])
+
+  function handleClearFilters() {
+    setSearch('')
+    setDebouncedSearch('')
+    setSelectedAccount('')
+    setSelectedCategory('')
+    setSelectedType('')
+    setStartDate('')
+    setEndDate('')
+    setSortBy('date')
+    setSortOrder('desc')
+    setPage(1)
+  }
+
+  const hasActiveFilters = Boolean(
+    search || selectedAccount || selectedCategory || selectedType || startDate || endDate
+  )
 
   // Reset pagination on filter change
   function handleFilterChange(setter, val) {
@@ -301,10 +336,11 @@ export default function Transactions() {
       await api(`/transactions/${deleteTx.id}?delete_paired_transfer=true`, {
         method: 'DELETE',
       })
+      toast.success('Transaction deleted')
       setDeleteTx(null)
       fetchTransactions()
     } catch (err) {
-      alert(err.message || 'Failed to delete transaction')
+      toast.error(err.message || 'Failed to delete transaction')
       setDeleteTx(null)
     } finally {
       setActionLoading(false)
@@ -451,6 +487,18 @@ export default function Transactions() {
               </select>
             </div>
           </div>
+
+          {hasActiveFilters && (
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="text-xs text-mint hover:underline font-semibold"
+              >
+                Clear Filters
+              </button>
+            </div>
+          )}
         </Card>
 
         {/* Transactions Table Area */}
@@ -484,7 +532,64 @@ export default function Transactions() {
           </Card>
         ) : (
           <Card className="overflow-hidden p-0">
-            <div className="overflow-x-auto">
+            {/* Mobile Stacked Cards */}
+            <div className="md:hidden divide-y divide-gray-800">
+              {transactions.map((tx) => {
+                const isCredit = tx.type === 'credit'
+                const isTransfer = tx.classification === 'transfer'
+                const isOverlap = tx.import_metadata?.is_overlap === true
+                return (
+                  <div key={tx.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-white text-sm break-words">{tx.description}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          <span className="font-mono">{tx.date}</span>
+                          {' · '}
+                          <span>{tx.account_id ? accountMap[tx.account_id] || 'Account' : '—'}</span>
+                        </p>
+                      </div>
+                      <span className={`font-semibold font-mono text-sm whitespace-nowrap ${
+                        isCredit ? 'text-mint' : 'text-white'
+                      }`}>
+                        {isCredit ? '+' : '−'}{formatINR(tx.amount)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          onClick={() => handleOpenCategoryCorrection(tx)}
+                          className="bg-navy border border-gray-700 hover:border-mint text-gray-300 px-2 py-0.5 rounded-lg text-xs"
+                        >
+                          {tx.category} ✎
+                        </button>
+                        {isTransfer && (
+                          <span className="bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] px-1.5 py-0.5 rounded">
+                            Transfer
+                          </span>
+                        )}
+                        {isOverlap && (
+                          <span className="bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] px-1.5 py-0.5 rounded">
+                            Overlap
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 text-xs">
+                        <button onClick={() => handleOpenEdit(tx)} className="text-gray-300 hover:text-white">
+                          Edit
+                        </button>
+                        <button onClick={() => setDeleteTx(tx)} className="text-coral hover:text-coral-dark font-medium">
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-navy/70 border-b border-gray-800 text-gray-400 uppercase tracking-wider text-[11px]">
                   <tr>
@@ -566,7 +671,7 @@ export default function Transactions() {
                           </button>
                           <button
                             onClick={() => setDeleteTx(tx)}
-                            className="text-coral-light hover:text-coral transition-colors"
+                            className="text-coral hover:text-coral-dark font-medium transition-colors"
                           >
                             Delete
                           </button>
@@ -579,12 +684,12 @@ export default function Transactions() {
             </div>
 
             {/* Pagination Controls */}
-            <div className="bg-navy/70 border-t border-gray-800 px-4 py-3 flex items-center justify-between text-xs text-gray-400">
+            <div className="bg-navy/70 border-t border-gray-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
               <div>
                 Showing <span className="font-semibold text-white">{transactions.length}</span> of{' '}
                 <span className="font-semibold text-white">{total}</span> transactions
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 whitespace-nowrap">
                 <button
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}

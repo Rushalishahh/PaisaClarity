@@ -130,10 +130,11 @@ export default function Alerts() {
       }
       await api('/alerts/preferences', {
         method: 'PUT',
-        body: JSON.stringify(payload),
+        body: payload,
       })
       setPrefModalOpen(false)
       fetchAlerts()
+      window.dispatchEvent(new Event('alerts-updated'))
     } catch (err) {
       setPrefMessage(err instanceof ApiError ? err.message : 'Failed to save preferences')
     } finally {
@@ -147,6 +148,7 @@ export default function Alerts() {
       setEvaluating(true)
       await api('/alerts/evaluate', { method: 'POST' })
       fetchAlerts()
+      window.dispatchEvent(new Event('alerts-updated'))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to evaluate alerts')
     } finally {
@@ -159,6 +161,7 @@ export default function Alerts() {
     try {
       await api(`/alerts/${id}/read`, { method: 'POST' })
       fetchAlerts()
+      window.dispatchEvent(new Event('alerts-updated'))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to mark read')
     }
@@ -169,6 +172,7 @@ export default function Alerts() {
     try {
       await api('/alerts/read-all', { method: 'POST' })
       fetchAlerts()
+      window.dispatchEvent(new Event('alerts-updated'))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to mark all read')
     }
@@ -179,6 +183,7 @@ export default function Alerts() {
     try {
       await api(`/alerts/${id}/dismiss`, { method: 'POST' })
       fetchAlerts()
+      window.dispatchEvent(new Event('alerts-updated'))
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to dismiss alert')
     }
@@ -286,7 +291,13 @@ export default function Alerts() {
                   ? 'No Dismissed Alerts'
                   : 'No Active Alerts'
               }
-              description="Your finances look healthy! No active budget breaches, overdue subscriptions, or unusual spending anomalies detected."
+              description={
+                filterTab === 'dismissed'
+                  ? 'Dismissed alerts will appear here for audit reference.'
+                  : filterTab === 'unread'
+                  ? 'You have read all active alerts.'
+                  : 'Your finances look healthy! No active budget breaches, overdue subscriptions, or unusual spending anomalies detected.'
+              }
             />
           </Card>
         ) : (

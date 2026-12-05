@@ -10,7 +10,7 @@ const MONTH_NAMES = [
 ]
 
 const DEFAULT_CATEGORIES = [
-  'Food', 'Groceries', 'Rent', 'Utilities', 'Bills', 'Shopping',
+  'Food', 'Groceries', 'Rent', 'Bills', 'Shopping',
   'Transport', 'Travel', 'Entertainment', 'Health', 'Education', 'Other'
 ]
 
@@ -135,7 +135,7 @@ export default function Budgets() {
       setAllocations([
         { category_name: 'Food', allocated_amount: '10000', notes: '' },
         { category_name: 'Rent', allocated_amount: '20000', notes: '' },
-        { category_name: 'Utilities', allocated_amount: '5000', notes: '' },
+        { category_name: 'Bills', allocated_amount: '5000', notes: '' },
       ])
     }
     setEditModalOpen(true)
@@ -177,16 +177,16 @@ export default function Budgets() {
       if (budget) {
         await api(`/budgets/${budget.id}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body: payload,
         })
       } else {
         await api('/budgets', {
           method: 'POST',
-          body: JSON.stringify({
+          body: {
             month: selectedMonth,
             year: selectedYear,
             ...payload,
-          }),
+          },
         })
       }
 

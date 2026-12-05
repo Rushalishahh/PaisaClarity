@@ -122,12 +122,12 @@ export default function SavingsGoals() {
       if (editingGoal) {
         await api(`/goals/${editingGoal.id}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body: payload,
         })
       } else {
         await api('/goals', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: payload,
         })
       }
 
@@ -168,12 +168,12 @@ export default function SavingsGoals() {
 
       await api(`/goals/${activeGoalForContrib.id}/contributions`, {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           amount: amt,
           contribution_date: contribDate,
           contribution_type: contribType,
           notes: contribNotes.trim() || null,
-        }),
+        },
       })
 
       setContribModalOpen(false)
@@ -424,6 +424,7 @@ export default function SavingsGoals() {
                         onClick={() => handleOpenEditGoal(g)}
                         className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-navy transition-colors"
                         title="Edit Goal"
+                        aria-label={`Edit ${g.name}`}
                       >
                         ✎
                       </button>
@@ -438,6 +439,7 @@ export default function SavingsGoals() {
                         onClick={() => setDeleteGoalTarget(g)}
                         className="p-1.5 text-rose-400 hover:text-white rounded-lg hover:bg-rose-500/20 transition-colors"
                         title="Delete Goal"
+                        aria-label={`Delete ${g.name}`}
                       >
                         ✕
                       </button>
@@ -699,7 +701,7 @@ export default function SavingsGoals() {
                         className="flex items-center justify-between p-3 rounded-xl bg-navy/60 border border-navy/40"
                       >
                         <div className="flex items-center gap-3">
-                          <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${
+                          <span aria-hidden="true" className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ${
                             c.contribution_type === 'withdrawal'
                               ? 'bg-rose-500/20 text-rose-400'
                               : 'bg-emerald-500/20 text-emerald-400'

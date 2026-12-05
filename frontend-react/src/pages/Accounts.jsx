@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { Card, Skeleton, ConfirmModal, EmptyState } from '../components/UI'
+import { useToast } from '../components/ToastContext'
 import { api, ApiError } from '../api'
 import { formatINR } from '../utils/format'
 
@@ -16,6 +17,7 @@ const ACCOUNT_TYPES = [
 
 export default function Accounts() {
   const navigate = useNavigate()
+  const toast = useToast()
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -81,6 +83,11 @@ export default function Accounts() {
   const totalVerifiedNetWorth = verifiedAccounts.reduce((acc, a) => {
     const bal = a.calculated_balance !== null ? Number(a.calculated_balance) : 0
     return acc + bal
+  }, 0)
+  const totalVerifiedLiabilities = verifiedAccounts.reduce((acc, a) => {
+    const isLiability = a.account_type === 'credit_card' || a.account_type === 'loan'
+    const bal = a.calculated_balance !== null ? Number(a.calculated_balance) : 0
+    return isLiability && bal < 0 ? acc + Math.abs(bal) : acc
   }, 0)
 
   // Open Create Modal
@@ -198,9 +205,10 @@ export default function Accounts() {
     try {
       const endpoint = acc.is_archived ? `/accounts/${acc.id}/unarchive` : `/accounts/${acc.id}/archive`
       await api(endpoint, { method: 'POST' })
+      toast.success(acc.is_archived ? 'Account restored' : 'Account archived')
       fetchAccounts()
     } catch (err) {
-      alert(err.message || 'Failed to change archive status')
+      toast.error(err.message || 'Failed to change archive status')
     }
   }
 
@@ -210,10 +218,11 @@ export default function Accounts() {
     try {
       setActionLoading(true)
       await api(`/accounts/${deleteAccountTarget.id}`, { method: 'DELETE' })
+      toast.success('Account deleted')
       setDeleteAccountTarget(null)
       fetchAccounts()
     } catch (err) {
-      alert(err.message || 'Failed to delete account')
+      toast.error(err.message || 'Failed to delete account')
       setDeleteAccountTarget(null)
     } finally {
       setActionLoading(false)
@@ -278,7 +287,11 @@ export default function Accounts() {
           <Card className="p-5">
             <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold">Total Verified Net Worth</p>
             <p className="text-2xl font-bold text-mint mt-2">{formatINR(totalVerifiedNetWorth)}</p>
-            <p className="text-xs text-gray-400 mt-1">Calculated from verified accounts</p>
+            <p className="text-xs text-gray-400 mt-1">
+              {totalVerifiedLiabilities > 0
+                ? `Net of ${formatINR(totalVerifiedLiabilities)} card/loan liability`
+                : 'Calculated from verified accounts'}
+            </p>
           </Card>
           <Card className="p-5">
             <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold">Verified Accounts</p>
@@ -367,9 +380,15 @@ export default function Accounts() {
 
                     {/* Balance Display */}
                     <div className="mt-4 pt-3 border-t border-gray-800/80">
-                      <p className="text-xs text-gray-400">Calculated Balance</p>
+                      <p className="text-xs text-gray-400">
+                        {acc.account_type === 'credit_card' || acc.account_type === 'loan'
+                          ? 'Statement Balance (Negative = Owed)'
+                          : 'Calculated Balance'}
+                      </p>
                       {isVerified ? (
-                        <p className="text-xl font-bold text-white mt-0.5">
+                        <p className={`text-xl font-bold mt-0.5 ${
+                          Number(acc.calculated_balance) < 0 ? 'text-coral' : 'text-white'
+                        }`}>
                           {formatINR(acc.calculated_balance)}
                         </p>
                       ) : (
@@ -414,7 +433,7 @@ export default function Accounts() {
                       </button>
                       <button
                         onClick={() => setDeleteAccountTarget(acc)}
-                        className="text-coral-light hover:text-coral"
+                        className="text-coral hover:text-coral-dark font-medium"
                       >
                         Delete
                       </button>

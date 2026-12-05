@@ -32,13 +32,20 @@ function Login() {
   return (
     <div className="min-h-screen bg-navy flex items-center justify-center px-4">
       <div className="w-full max-w-md bg-navy-light rounded-3xl p-8 shadow-2xl">
+        <div className="mb-4">
+          <Link to="/" className="text-xs text-gray-400 hover:text-mint transition-colors">
+            ← Back to home
+          </Link>
+        </div>
         <h1 className="text-3xl font-bold text-white mb-1">Welcome back</h1>
         <p className="text-gray-400 mb-8">Log in to your finance dashboard</p>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Email</label>
+            <label htmlFor="login-email" className="block text-sm text-gray-300 mb-1.5">Email</label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               autoComplete="username"
               value={email}
@@ -50,8 +57,10 @@ function Login() {
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Password</label>
+            <label htmlFor="login-password" className="block text-sm text-gray-300 mb-1.5">Password</label>
             <input
+              id="login-password"
+              name="password"
               type="password"
               autoComplete="current-password"
               value={password}

@@ -6,7 +6,6 @@ import {
 import AppShell from '../components/AppShell'
 import { Card, ConfirmModal, EmptyState, Skeleton, SkeletonCard, StatSkeleton } from '../components/UI'
 import { AlertIcon, InfoIcon } from '../components/Icons'
-import { ToastProvider } from '../components/Toast'
 import { useToast } from '../components/ToastContext'
 import { api } from '../api'
 import { formatINR, formatINRCompact } from '../utils/format'
@@ -204,8 +203,8 @@ function AffordabilityCard() {
     <Card title="Premium Affordability — Next 12 Months">
       <p className="text-gray-400 text-sm mb-4">
         Premiums due each month, compared against your average monthly savings of{" "}
-        <span className="text-white font-medium">{formatINR(data.average_monthly_savings)}</span> from your latest
-        statement. Months where premiums exceed {data.threshold_pct}% of that are marked tight.
+        <span className="text-white font-medium">{formatINR(data.average_monthly_savings)}</span> across your
+        recorded statements. Months where premiums exceed {data.threshold_pct}% of that are marked tight.
       </p>
 
       {!hasAnyPremiums ? (
@@ -232,7 +231,7 @@ function AffordabilityCard() {
                   label={{ value: `${data.threshold_pct}% of savings`, fill: "#7de3d1", fontSize: 10, position: "insideTopRight" }}
                 />
               )}
-              <Bar dataKey="premiums_due" radius={[6, 6, 0, 0]} maxBarSize={36}>
+              <Bar dataKey="premiums_due" radius={[6, 6, 0, 0]} maxBarSize={36} isAnimationActive={false}>
                 {data.months.map((m, i) => (
                   <Cell key={i} fill={m.is_tight ? "#ea7bab" : "#4fc9b3"} />
                 ))}
@@ -793,12 +792,4 @@ function Investments() {
   )
 }
 
-/* ToastProvider lives at the page level so the useToast hook works here
-   without adding a global wrapper to App.jsx. */
-export default function InvestmentsPage() {
-  return (
-    <ToastProvider>
-      <Investments />
-    </ToastProvider>
-  )
-}
+export default Investments

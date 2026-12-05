@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { Card, EmptyState, SkeletonCard } from '../components/UI'
-import { ToastProvider } from '../components/Toast'
 import { useToast } from '../components/ToastContext'
 import { api } from '../api'
 import { formatINR } from '../utils/format'
@@ -94,12 +94,12 @@ function History() {
               title="No uploads yet"
               description="Every statement you analyze is saved here so you can revisit its full breakdown anytime."
               action={
-                <a
-                  href="/dashboard"
+                <Link
+                  to="/dashboard"
                   className="bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl px-5 py-2.5 text-sm transition-colors"
                 >
                   Upload your first statement
-                </a>
+                </Link>
               }
             />
           </Card>
@@ -170,10 +170,4 @@ function History() {
   )
 }
 
-export default function HistoryPage() {
-  return (
-    <ToastProvider>
-      <History />
-    </ToastProvider>
-  )
-}
+export default History

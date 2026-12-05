@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import {
@@ -6,7 +6,6 @@ import {
 } from 'recharts'
 import AppShell from '../components/AppShell'
 import { Card, EmptyState } from '../components/UI'
-import { ToastProvider } from '../components/Toast'
 import { useToast } from '../components/ToastContext'
 import UploadStatement from '../components/UploadStatement'
 import { formatINR, formatINRCompact } from '../utils/format'
@@ -67,7 +66,7 @@ function Dashboard() {
   const [insightsMessage, setInsightsMessage] = useState("")
   const [switchingScope, setSwitchingScope] = useState(false)
 
-  async function loadInsights(nextScope) {
+  const loadInsights = useCallback(async (nextScope) => {
     setSwitchingScope(true)
     try {
       const res = await api(`/insights?scope=${nextScope}`)
@@ -86,13 +85,59 @@ function Dashboard() {
     } finally {
       setSwitchingScope(false)
     }
-  }
+  }, [toast])
 
   const [currentBudget, setCurrentBudget] = useState(null)
   const [goalsSummary, setGoalsSummary] = useState(null)
   const [cashFlow, setCashFlow] = useState(null)
   const [topAlerts, setTopAlerts] = useState([])
   const [upcomingBills, setUpcomingBills] = useState([])
+
+  const fetchDashboardExtras = useCallback(async (isCancelled = () => false) => {
+    try {
+      const b = await api('/budgets/current')
+      if (!isCancelled()) setCurrentBudget(b)
+    } catch {
+      // No current budget set
+    }
+    try {
+      const gList = await api('/goals?include_archived=false')
+      if (!isCancelled() && gList && gList.length > 0) {
+        const totalSaved = gList.reduce((acc, g) => acc + Number(g.total_saved || 0), 0)
+        const totalTarget = gList.reduce((acc, g) => acc + Number(g.target_amount || 0), 0)
+        const pct = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0
+        setGoalsSummary({ count: gList.length, totalSaved, totalTarget, pct })
+      }
+    } catch {
+      // Ignore goals fetch failure
+    }
+    try {
+      const cf = await api('/analytics/cash-flow')
+      if (!isCancelled()) setCashFlow(cf)
+    } catch {
+      // Non-fatal
+    }
+    try {
+      const al = await api('/alerts?is_dismissed=false&is_read=false')
+      if (!isCancelled() && al?.items) setTopAlerts(al.items.slice(0, 3))
+    } catch {
+      // Non-fatal
+    }
+    try {
+      const rec = await api('/recurring?include_inactive=false')
+      if (!isCancelled() && rec?.upcoming_payments) setUpcomingBills(rec.upcoming_payments.slice(0, 3))
+    } catch {
+      // Non-fatal
+    }
+  }, [])
+
+  const handleStatementImported = useCallback(async () => {
+    await Promise.all([
+      loadInsights('all'),
+      fetchDashboardExtras(),
+    ])
+    window.dispatchEvent(new Event('alerts-updated'))
+  }, [fetchDashboardExtras, loadInsights])
 
   useEffect(() => {
     let ignore = false
@@ -124,44 +169,28 @@ function Dashboard() {
 
   useEffect(() => {
     let cancelled = false
-    async function fetchDashboardExtras() {
-      try {
-        const b = await api('/budgets/current')
-        if (!cancelled) setCurrentBudget(b)
-      } catch {
-        // No current budget set
-      }
-      try {
-        const gList = await api('/goals?include_archived=false')
+    api('/budgets/current')
+      .then((b) => { if (!cancelled) setCurrentBudget(b) })
+      .catch(() => {})
+    api('/goals?include_archived=false')
+      .then((gList) => {
         if (!cancelled && gList && gList.length > 0) {
           const totalSaved = gList.reduce((acc, g) => acc + Number(g.total_saved || 0), 0)
           const totalTarget = gList.reduce((acc, g) => acc + Number(g.target_amount || 0), 0)
           const pct = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0
           setGoalsSummary({ count: gList.length, totalSaved, totalTarget, pct })
         }
-      } catch {
-        // Ignore goals fetch failure
-      }
-      try {
-        const cf = await api('/analytics/cash-flow')
-        if (!cancelled) setCashFlow(cf)
-      } catch {
-        // Non-fatal
-      }
-      try {
-        const al = await api('/alerts?is_dismissed=false&is_read=false')
-        if (!cancelled && al?.items) setTopAlerts(al.items.slice(0, 3))
-      } catch {
-        // Non-fatal
-      }
-      try {
-        const rec = await api('/recurring?include_inactive=false')
-        if (!cancelled && rec?.upcoming_payments) setUpcomingBills(rec.upcoming_payments.slice(0, 3))
-      } catch {
-        // Non-fatal
-      }
-    }
-    fetchDashboardExtras()
+      })
+      .catch(() => {})
+    api('/analytics/cash-flow')
+      .then((cf) => { if (!cancelled) setCashFlow(cf) })
+      .catch(() => {})
+    api('/alerts?is_dismissed=false&is_read=false')
+      .then((al) => { if (!cancelled && al?.items) setTopAlerts(al.items.slice(0, 3)) })
+      .catch(() => {})
+    api('/recurring?include_inactive=false')
+      .then((rec) => { if (!cancelled && rec?.upcoming_payments) setUpcomingBills(rec.upcoming_payments.slice(0, 3)) })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -247,7 +276,7 @@ function Dashboard() {
         )}
 
         {/* Statement upload: drag-drop, preview-confirm, password & mapping recovery */}
-        <UploadStatement onImported={setData} />
+        <UploadStatement onImported={handleStatementImported} />
 
         {!data && insightsMessage && (
           <Card>
@@ -366,8 +395,8 @@ function Dashboard() {
                           formatter={(value, name) => [formatINR(value), name === 'income' ? 'Income' : 'Expenses']}
                         />
                         <Legend wrapperStyle={{ fontSize: 12, color: '#9ca3af' }} />
-                        <Bar dataKey="income" name="Income" fill="#7de3d1" radius={[4, 4, 0, 0]} maxBarSize={32} />
-                        <Bar dataKey="expenses" name="Expenses" fill="#f5a3c7" radius={[4, 4, 0, 0]} maxBarSize={32} />
+                        <Bar dataKey="income" name="Income" fill="#7de3d1" radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
+                        <Bar dataKey="expenses" name="Expenses" fill="#f5a3c7" radius={[4, 4, 0, 0]} maxBarSize={32} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   )}
@@ -421,7 +450,7 @@ function Dashboard() {
                       labelStyle={{ color: "#fff" }}
                       formatter={(value) => [formatINR(value), "Spent"]}
                     />
-                    <Bar dataKey="amount" radius={[6, 6, 0, 0]} maxBarSize={48}>
+                    <Bar dataKey="amount" radius={[6, 6, 0, 0]} maxBarSize={48} isAnimationActive={false}>
                       {chartData.map((entry, i) => (
                         <Cell key={i} fill={CATEGORY_COLORS[entry.category] || CATEGORY_COLOR_PALETTE[i % CATEGORY_COLOR_PALETTE.length]} />
                       ))}
@@ -526,12 +555,4 @@ function Dashboard() {
   )
 }
 
-/* ToastProvider lives at the page level so the useToast hook works here
-   without adding a global wrapper to App.jsx. */
-export default function DashboardPage() {
-  return (
-    <ToastProvider>
-      <Dashboard />
-    </ToastProvider>
-  )
-}
+export default Dashboard

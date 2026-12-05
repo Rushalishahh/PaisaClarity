@@ -120,11 +120,20 @@ function ReportsIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+function CategoriesIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M3 5a2 2 0 012-2h4l2 2h4a2 2 0 012 2v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', Icon: DashboardIcon },
   { to: '/copilot', label: 'AI Copilot', Icon: CopilotIcon },
   { to: '/transactions', label: 'Transactions', Icon: TransactionsIcon },
   { to: '/accounts', label: 'Accounts', Icon: AccountsIcon },
+  { to: '/categories', label: 'Categories', Icon: CategoriesIcon },
   { to: '/budgets', label: 'Budgets', Icon: BudgetsIcon },
   { to: '/savings-goals', label: 'Savings Goals', Icon: GoalsIcon },
   { to: '/reports', label: 'Reports', Icon: ReportsIcon },
@@ -177,8 +186,13 @@ export default function AppShell({ children }) {
     }
     fetchUser()
     fetchAlertsCount()
+    const onAlertsUpdated = () => {
+      fetchAlertsCount()
+    }
+    window.addEventListener('alerts-updated', onAlertsUpdated)
     return () => {
       cancelled = true
+      window.removeEventListener('alerts-updated', onAlertsUpdated)
     }
   }, [location.pathname])
 
@@ -193,12 +207,12 @@ export default function AppShell({ children }) {
   return (
     <div className="min-h-screen bg-navy flex flex-col md:flex-row">
       {/* ---- Desktop sidebar ---- */}
-      <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-gray-800/70 px-4 py-6 sticky top-0 h-screen">
-        <div className="px-2 mb-8">
+      <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-gray-800/70 px-4 py-5 sticky top-0 h-screen overflow-y-auto">
+        <div className="px-2 mb-5 shrink-0">
           <Wordmark />
         </div>
 
-        <nav className="flex flex-col gap-1" aria-label="Main navigation">
+        <nav className="flex flex-col gap-0.5" aria-label="Main navigation">
           {NAV_ITEMS.map(({ to, label, Icon }) => (
             <NavLink
               key={to}
@@ -218,7 +232,7 @@ export default function AppShell({ children }) {
         </nav>
 
         {/* User block pinned to the bottom of the sidebar */}
-        <div className="mt-auto pt-6 border-t border-gray-800/70">
+        <div className="mt-auto pt-4 border-t border-gray-800/70 shrink-0">
           {user ? (
             <div className="flex items-center gap-3 px-2 py-1">
               <span className="w-9 h-9 shrink-0 rounded-full bg-mint/15 text-mint flex items-center justify-center text-sm font-semibold">

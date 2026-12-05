@@ -30,6 +30,8 @@ class AIProviderResponse:
 class BaseLLMProvider(ABC):
     """Abstract base class for all LLM providers."""
 
+    is_mock: bool = False
+
     @abstractmethod
     def generate_chat_turn(
         self,
@@ -43,6 +45,8 @@ class BaseLLMProvider(ABC):
 
 class MockLLMProvider(BaseLLMProvider):
     """Deterministic, offline LLM provider for reliable testing and evaluation without API keys."""
+
+    is_mock: bool = True
 
     def generate_chat_turn(
         self,

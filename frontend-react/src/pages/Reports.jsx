@@ -26,6 +26,13 @@ const PRESETS = [
   { id: 'custom', label: 'Custom' },
 ]
 
+function toLocalISODate(d) {
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
 function getPresetDates(presetId) {
   const today = new Date()
   const year = today.getFullYear()
@@ -34,8 +41,8 @@ function getPresetDates(presetId) {
   if (presetId === 'this_month') {
     const start = new Date(year, month, 1)
     return {
-      start: start.toISOString().split('T')[0],
-      end: today.toISOString().split('T')[0],
+      start: toLocalISODate(start),
+      end: toLocalISODate(today),
     }
   }
 
@@ -43,8 +50,8 @@ function getPresetDates(presetId) {
     const start = new Date(year, month - 1, 1)
     const end = new Date(year, month, 0)
     return {
-      start: start.toISOString().split('T')[0],
-      end: end.toISOString().split('T')[0],
+      start: toLocalISODate(start),
+      end: toLocalISODate(end),
     }
   }
 
@@ -52,8 +59,8 @@ function getPresetDates(presetId) {
     const start = new Date(today)
     start.setDate(today.getDate() - 30)
     return {
-      start: start.toISOString().split('T')[0],
-      end: today.toISOString().split('T')[0],
+      start: toLocalISODate(start),
+      end: toLocalISODate(today),
     }
   }
 
@@ -61,22 +68,22 @@ function getPresetDates(presetId) {
     const start = new Date(today)
     start.setDate(today.getDate() - 90)
     return {
-      start: start.toISOString().split('T')[0],
-      end: today.toISOString().split('T')[0],
+      start: toLocalISODate(start),
+      end: toLocalISODate(today),
     }
   }
 
   if (presetId === 'this_year') {
     const start = new Date(year, 0, 1)
     return {
-      start: start.toISOString().split('T')[0],
-      end: today.toISOString().split('T')[0],
+      start: toLocalISODate(start),
+      end: toLocalISODate(today),
     }
   }
 
   return {
-    start: new Date(year, month, 1).toISOString().split('T')[0],
-    end: today.toISOString().split('T')[0],
+    start: toLocalISODate(new Date(year, month, 1)),
+    end: toLocalISODate(today),
   }
 }
 
@@ -135,6 +142,11 @@ export default function Reports() {
       const resp = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (resp.status === 401) {
+        localStorage.removeItem('token')
+        window.location.assign('/login')
+        return
+      }
       if (!resp.ok) throw new Error('CSV export failed')
       const blob = await resp.blob()
       const downloadUrl = window.URL.createObjectURL(blob)
@@ -161,6 +173,11 @@ export default function Reports() {
       const resp = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (resp.status === 401) {
+        localStorage.removeItem('token')
+        window.location.assign('/login')
+        return
+      }
       if (!resp.ok) throw new Error('PDF export failed')
       const blob = await resp.blob()
       const downloadUrl = window.URL.createObjectURL(blob)
@@ -352,6 +369,11 @@ export default function Reports() {
                 <p className="text-2xl font-bold text-mint">
                   {formatINR(data.net_worth.verified_liquid_balance)}
                 </p>
+                {data.net_worth.total_liabilities > 0 && (
+                  <p className="text-[11px] text-coral mt-1">
+                    Liabilities: −{formatINR(data.net_worth.total_liabilities)}
+                  </p>
+                )}
                 {data.net_worth.unreconciled_placeholder_balance > 0 && (
                   <p className="text-[11px] text-amber-400 mt-1" title="Unreconciled balances are excluded from verified net worth">
                     ⚠ {formatINR(data.net_worth.unreconciled_placeholder_balance)} unverified
@@ -416,7 +438,7 @@ export default function Reports() {
                             return null
                           }}
                         />
-                        <Bar dataKey="amount" radius={[0, 6, 6, 0]}>
+                        <Bar dataKey="amount" radius={[0, 6, 6, 0]} isAnimationActive={false}>
                           {data.category_breakdown.slice(0, 8).map((_, i) => (
                             <Cell key={`cell-${i}`} fill={CATEGORY_PALETTE[i % CATEGORY_PALETTE.length]} />
                           ))}
@@ -495,8 +517,8 @@ export default function Reports() {
                         wrapperStyle={{ fontSize: 12, paddingTop: 10 }}
                         formatter={(val) => <span className="text-gray-300 capitalize">{val}</span>}
                       />
-                      <Bar dataKey="income" fill="#7de3d1" name="Income" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="expense" fill="#f5a3c7" name="Expenses" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="income" fill="#7de3d1" name="Income" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                      <Bar dataKey="expense" fill="#f5a3c7" name="Expenses" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -513,36 +535,42 @@ export default function Reports() {
                 </div>
 
                 <div className="space-y-4 flex-1">
-                  {data.budgets.map((b) => (
-                    <div key={b.budget_id} className="p-4 rounded-xl bg-navy/60 border border-gray-800 space-y-2">
+                  {data.budgets.map((b) => {
+                    const utilPct = Number(b.overall_utilization_pct ?? b.total_utilization_pct ?? 0)
+                    const isOver = Boolean(b.overall_is_exceeded ?? b.is_over_budget)
+                    const spentVal = b.total_spent ?? b.total_actual_spent ?? 0
+                    const capVal = b.total_budget_limit ?? b.total_allocated ?? 0
+                    return (
+                    <div key={b.id ?? `${b.year}-${b.month}`} className="p-4 rounded-xl bg-navy/60 border border-gray-800 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-semibold text-white">
                           Budget {b.year}-{String(b.month).padStart(2, '0')}
                         </span>
                         <span
                           className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            b.is_over_budget
+                            isOver
                               ? 'bg-coral/10 text-coral'
                               : 'bg-mint/10 text-mint'
                           }`}
                         >
-                          {b.total_utilization_pct}% utilized
+                          {utilPct}% utilized
                         </span>
                       </div>
                       <div className="w-full bg-navy rounded-full h-2 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all ${
-                            b.is_over_budget ? 'bg-coral' : 'bg-mint'
+                            isOver ? 'bg-coral' : 'bg-mint'
                           }`}
-                          style={{ width: `${Math.min(100, b.total_utilization_pct)}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, utilPct))}%` }}
                         />
                       </div>
                       <div className="flex justify-between text-xs text-gray-400">
-                        <span>Spent: {formatINR(b.total_actual_spent)}</span>
-                        <span>Limit: {formatINR(b.total_budget_limit)}</span>
+                        <span>Spent: {formatINR(spentVal)}</span>
+                        <span>Limit: {formatINR(capVal)}</span>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                   {data.budgets.length === 0 && (
                     <p className="text-xs text-gray-400 text-center py-6">
                       No active monthly budgets in this date range.
@@ -559,16 +587,18 @@ export default function Reports() {
                 </div>
 
                 <div className="space-y-4 flex-1">
-                  {data.savings_goals.goals.map((g) => (
+                  {data.savings_goals.goals.map((g) => {
+                    const goalPct = Number(g.completion_pct ?? g.progress_percentage ?? 0)
+                    return (
                     <div key={g.id} className="p-4 rounded-xl bg-navy/60 border border-gray-800 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-semibold text-white">{g.name}</span>
-                        <span className="text-xs text-mint font-semibold">{g.progress_percentage}%</span>
+                        <span className="text-xs text-mint font-semibold">{goalPct}%</span>
                       </div>
                       <div className="w-full bg-navy rounded-full h-2 overflow-hidden">
                         <div
                           className="h-full bg-mint rounded-full transition-all"
-                          style={{ width: `${Math.min(100, g.progress_percentage)}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, goalPct))}%` }}
                         />
                       </div>
                       <div className="flex justify-between text-xs text-gray-400">
@@ -576,7 +606,8 @@ export default function Reports() {
                         <span>Target: {formatINR(g.target_amount)}</span>
                       </div>
                     </div>
-                  ))}
+                    )
+                  })}
                   {data.savings_goals.goals.length === 0 && (
                     <p className="text-xs text-gray-400 text-center py-6">
                       No active savings goals found.

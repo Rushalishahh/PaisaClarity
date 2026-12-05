@@ -31,7 +31,7 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
     opts.body = body
   } else if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json'
-    opts.body = JSON.stringify(body)
+    opts.body = typeof body === 'string' ? body : JSON.stringify(body)
   }
 
   let res
@@ -41,7 +41,8 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
     throw new ApiError('Cannot reach the server — is the backend running?', 0, null)
   }
 
-  if (res.status === 401) {
+  const isAuthAttempt = path.startsWith('/auth/login') || path.startsWith('/auth/signup')
+  if (res.status === 401 && !isAuthAttempt) {
     localStorage.removeItem('token')
     window.location.assign('/login')
     throw new ApiError('Session expired — please log in again.', 401, null)
@@ -56,8 +57,19 @@ export async function api(path, { method = 'GET', body, headers = {} } = {}) {
 
   if (!res.ok) {
     const detail = data?.detail
-    const message =
-      typeof detail === 'string' ? detail : data?.message || `Request failed (${res.status})`
+    let message = data?.message || `Request failed (${res.status})`
+    if (typeof detail === 'string') {
+      message = detail
+    } else if (Array.isArray(detail) && detail.length > 0) {
+      message = detail
+        .map((d) => {
+          const loc = Array.isArray(d.loc) ? d.loc.filter((p) => p !== 'body').join('.') : ''
+          return loc ? `${loc}: ${d.msg}` : (d.msg || 'Validation error')
+        })
+        .join('; ')
+    } else if (detail && typeof detail === 'object' && detail.message) {
+      message = detail.message
+    }
     throw new ApiError(message, res.status, data)
   }
 

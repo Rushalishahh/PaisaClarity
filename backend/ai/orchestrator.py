@@ -41,6 +41,7 @@ class OrchestrationResult:
     content: str
     tool_executions: List[Dict[str, Any]] = field(default_factory=list)
     is_safe: bool = True
+    is_mock: bool = False
     error: Optional[str] = None
 
 
@@ -62,6 +63,7 @@ def run_copilot_turn(
         )
 
     llm = provider or get_llm_provider()
+    using_mock = bool(getattr(llm, "is_mock", False))
     messages: List[Dict[str, Any]] = []
 
     # 2. Append prior conversation history if provided
@@ -90,6 +92,7 @@ def run_copilot_turn(
                     "I encountered an error communicating with the AI service. Please try again shortly."
                 ),
                 is_safe=True,
+                is_mock=using_mock,
                 error=str(exc),
             )
 
@@ -100,6 +103,7 @@ def run_copilot_turn(
                 content=attach_disclaimer(final_content),
                 tool_executions=tool_executions_log,
                 is_safe=True,
+                is_mock=using_mock,
             )
 
         # Execute requested tools
@@ -134,5 +138,6 @@ def run_copilot_turn(
         ),
         tool_executions=tool_executions_log,
         is_safe=True,
+        is_mock=using_mock,
     )
 
