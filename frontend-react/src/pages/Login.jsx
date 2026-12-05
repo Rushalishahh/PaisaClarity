@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import BrandMark from '../components/auth/BrandMark'
+import BrandMark from '../components/BrandMark'
 import AuthForm from '../components/auth/AuthForm'
 import { getSafeReturnPath } from '../components/auth/authHelpers'
 

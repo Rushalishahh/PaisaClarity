@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import AuthModal from '../components/auth/AuthModal'
-import BrandMark from '../components/auth/BrandMark'
+import BrandMark from '../components/BrandMark'
 
 function getInitials(user) {
   const source = (user?.full_name || user?.email || 'U').trim()

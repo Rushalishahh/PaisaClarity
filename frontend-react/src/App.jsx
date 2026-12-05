@@ -15,6 +15,7 @@ import AiCopilot from './pages/AiCopilot'
 import History from './pages/History'
 import Investments from './pages/Investments'
 import Reports from './pages/Reports'
+import BrandMark from './components/BrandMark'
 import ProtectedRoute from './components/ProtectedRoute'
 
 function NotFound() {
@@ -22,6 +23,9 @@ function NotFound() {
   return (
     <div className="min-h-screen bg-[#F6F8FA] flex items-center justify-center px-4">
       <div className="max-w-md w-full bg-white border border-[#E4E7EC] rounded-2xl p-8 text-center shadow-sm">
+        <div className="flex justify-center mb-5">
+          <BrandMark size="sm" />
+        </div>
         <p className="text-[#047857] font-mono text-xs font-semibold tracking-wider uppercase mb-2">
           404
         </p>

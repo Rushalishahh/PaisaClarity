@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import BrandMark from './BrandMark'
+import BrandMark from '../BrandMark'
 import AuthForm from './AuthForm'
 
 export default function AuthModal({

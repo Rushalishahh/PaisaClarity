@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
-import { APP_NAME } from '../config'
+import BrandMark from './BrandMark'
 import {
   AccountsIcon,
   AlertsIcon,
@@ -65,45 +65,6 @@ function navLinkClass(active, collapsed = false) {
       ? 'bg-[#E7F5EE] text-[#064E3B] font-semibold'
       : 'text-[#667085] hover:text-[#172B26] hover:bg-[#F6F8FA] font-medium'
   }`
-}
-
-/* Brand wordmark - supports both legacy dark pages (Landing) and the light workspace shell. */
-export function Wordmark({ compact = false, tone = 'dark' }) {
-  const isLight = tone === 'light'
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <svg viewBox="0 0 28 28" className="w-7 h-7 shrink-0" aria-hidden="true">
-        <rect
-          x="1"
-          y="1"
-          width="26"
-          height="26"
-          rx="7"
-          fill={isLight ? '#047857' : '#1a2133'}
-          stroke={isLight ? '#064E3B' : '#7de3d1'}
-          strokeWidth="1.25"
-        />
-        <path
-          d="M8.5 19.5V8.5h5.2a3.3 3.3 0 0 1 0 6.6H11v4.4"
-          stroke={isLight ? '#FFFFFF' : '#7de3d1'}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        <circle cx="19" cy="18.5" r="1.75" fill={isLight ? '#A7F3D0' : '#f5a3c7'} />
-      </svg>
-      {!compact && (
-        <span
-          className={`font-semibold text-[16px] tracking-tight ${
-            isLight ? 'text-[#172B26]' : 'text-white'
-          }`}
-        >
-          {APP_NAME}
-        </span>
-      )}
-    </span>
-  )
 }
 
 export default function AppShell({ children, fullHeight = false }) {
@@ -195,8 +156,8 @@ export default function AppShell({ children, fullHeight = false }) {
             collapsed ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
-          {!collapsed && <Wordmark tone="light" />}
-          {collapsed && <Wordmark compact tone="light" />}
+          {!collapsed && <BrandMark size="sm" />}
+          {collapsed && <BrandMark compact size="sm" />}
           {!collapsed && (
             <button
               type="button"
@@ -315,7 +276,7 @@ export default function AppShell({ children, fullHeight = false }) {
       {/* ---- Mobile Top Bar ---- */}
       <header className="md:hidden sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#E4E7EC] shrink-0">
         <div className="flex items-center justify-between px-4 h-14">
-          <Wordmark tone="light" />
+          <BrandMark size="sm" />
           <div className="flex items-center gap-2">
             {unreadAlerts > 0 && (
               <NavLink
@@ -353,7 +314,7 @@ export default function AppShell({ children, fullHeight = false }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="h-14 px-4 border-b border-[#E4E7EC] flex items-center justify-between shrink-0">
-              <Wordmark tone="light" />
+              <BrandMark size="sm" />
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
