@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
-import AppShell from '../components/AppShell'
-import { Card, ConfirmModal, EmptyState, Skeleton } from '../components/UI'
-import { useToast } from '../components/ToastContext'
 import { api, ApiError } from '../api'
+import AppShell from '../components/AppShell'
+import { CategoriesIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/Icons'
+import { useToast } from '../components/ToastContext'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyPanel,
+  ErrorPanel,
+  FieldGroup,
+  IconButton,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonBlock,
+  SurfaceCard,
+} from '../components/ds'
 
 const CATEGORY_TYPES = [
   { value: 'expense', label: 'Expense' },
@@ -25,18 +40,16 @@ export default function Categories() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  // Category modal state
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [editingCat, setEditingCat] = useState(null)
   const [catName, setCatName] = useState('')
   const [catType, setCatType] = useState('expense')
   const [catIcon, setCatIcon] = useState('')
-  const [catColor, setCatColor] = useState('#7de3d1')
+  const [catColor, setCatColor] = useState('#047857')
   const [catSaving, setCatSaving] = useState(false)
   const [catError, setCatError] = useState(null)
   const [deleteCatTarget, setDeleteCatTarget] = useState(null)
 
-  // Rule modal state
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
   const [rulePattern, setRulePattern] = useState('')
   const [ruleCategoryName, setRuleCategoryName] = useState('Food')
@@ -92,7 +105,7 @@ export default function Categories() {
     setCatName('')
     setCatType('expense')
     setCatIcon('')
-    setCatColor('#7de3d1')
+    setCatColor('#047857')
     setCatError(null)
     setCatModalOpen(true)
   }
@@ -102,7 +115,7 @@ export default function Categories() {
     setCatName(cat.name)
     setCatType(cat.category_type || 'expense')
     setCatIcon(cat.icon || '')
-    setCatColor(cat.color || '#7de3d1')
+    setCatColor(cat.color || '#047857')
     setCatError(null)
     setCatModalOpen(true)
   }
@@ -194,369 +207,251 @@ export default function Categories() {
   }
 
   return (
-    <AppShell>
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Categories &amp; Auto-Rules</h1>
-            <p className="text-sm text-gray-400 mt-1">
-              Manage custom spending categories and persistent merchant categorization rules.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={openCreateRule}
-              className="px-3.5 py-2 bg-navy-light text-mint border border-mint/30 font-semibold text-xs rounded-xl hover:bg-mint/10 transition-colors"
-            >
-              + Add Auto-Rule
-            </button>
-            <button
-              onClick={openCreateCategory}
-              className="px-4 py-2 bg-mint hover:bg-mint-dark text-navy font-semibold text-sm rounded-xl transition-colors shadow-sm"
-            >
-              + New Category
-            </button>
-          </div>
-        </div>
+    <AppShell surface="light">
+      <div className="max-w-[1380px] mx-auto space-y-6">
+        <PageHeader
+          title="Categories & Auto-Rules"
+          description="Manage custom spending categories and persistent merchant categorization rules."
+          actions={
+            <>
+              <Button variant="secondary" onClick={openCreateRule}>
+                <PlusIcon className="w-4 h-4" />
+                <span>Add Auto-Rule</span>
+              </Button>
+              <Button onClick={openCreateCategory}>
+                <PlusIcon className="w-4 h-4" />
+                <span>New Category</span>
+              </Button>
+            </>
+          }
+        />
 
         {error && (
-          <div className="p-4 bg-coral/10 border border-coral/30 rounded-xl text-coral text-sm flex items-center justify-between">
-            <span>{error}</span>
-            <button onClick={loadData} className="underline font-semibold text-xs ml-3">Retry</button>
-          </div>
+          <ErrorPanel
+            message={error}
+            action={<Button size="sm" variant="secondary" onClick={loadData}>Retry</Button>}
+          />
         )}
 
         {loading ? (
           <div className="space-y-4">
-            <Skeleton className="h-40 rounded-2xl" />
-            <Skeleton className="h-40 rounded-2xl" />
+            <SkeletonBlock className="h-40" />
+            <SkeletonBlock className="h-40" />
           </div>
         ) : (
           <div className="space-y-6">
-            {/* Custom Categories */}
-            <Card title={`Custom Categories (${customCategories.length})`}>
+            <SurfaceCard title={`Custom Categories (${customCategories.length})`}>
               {customCategories.length === 0 ? (
-                <EmptyState
+                <EmptyPanel
+                  icon={<CategoriesIcon className="w-5 h-5" />}
                   title="No Custom Categories Yet"
                   description="Create your own categories tailored to personal hobbies, side businesses, or specific expenses."
-                  action={
-                    <button
-                      onClick={openCreateCategory}
-                      className="px-4 py-2 bg-mint text-navy font-semibold text-xs rounded-xl"
-                    >
-                      + Create Custom Category
-                    </button>
-                  }
+                  action={<Button size="sm" onClick={openCreateCategory}>+ Create Custom Category</Button>}
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {customCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className="p-3.5 bg-navy rounded-xl border border-gray-800 flex items-center justify-between gap-3"
+                      className="p-3.5 bg-[#F6F8FA] rounded-lg border border-[#E4E7EC] flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: cat.color || '#7de3d1' }}
+                            style={{ backgroundColor: cat.color || '#047857' }}
                           />
-                          <span className="text-sm font-semibold text-white truncate">
+                          <span className="text-sm font-semibold text-[#172B26] truncate">
                             {cat.icon ? `${cat.icon} ` : ''}{cat.name}
                           </span>
                         </div>
-                        <span className="text-[11px] uppercase tracking-wider text-gray-400 capitalize mt-0.5 block">
+                        <span className="text-[11px] uppercase tracking-wider text-[#667085] capitalize mt-0.5 block">
                           {cat.category_type}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0 text-xs">
-                        <button
-                          onClick={() => openEditCategory(cat)}
-                          className="text-gray-300 hover:text-white"
-                          aria-label={`Edit category ${cat.name}`}
-                        >
-                          Edit
-                        </button>
-                        <button
+                      <div className="flex items-center gap-1 shrink-0">
+                        <IconButton label={`Edit category ${cat.name}`} onClick={() => openEditCategory(cat)}>
+                          <PencilIcon className="w-3.5 h-3.5" />
+                        </IconButton>
+                        <IconButton
+                          label={`Delete category ${cat.name}`}
+                          variant="danger-outline"
+                          className="border-0"
                           onClick={() => setDeleteCatTarget(cat)}
-                          className="text-coral hover:text-coral-dark font-medium"
-                          aria-label={`Delete category ${cat.name}`}
                         >
-                          Delete
-                        </button>
+                          <TrashIcon className="w-3.5 h-3.5" />
+                        </IconButton>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
-            </Card>
+            </SurfaceCard>
 
-            {/* Categorization Rules */}
-            <Card title={`Auto-Categorization Rules (${rules.length})`}>
+            <SurfaceCard title={`Auto-Categorization Rules (${rules.length})`}>
               {rules.length === 0 ? (
-                <EmptyState
+                <EmptyPanel
+                  icon={<CategoriesIcon className="w-5 h-5" />}
                   title="No Custom Rules Defined"
                   description="Rules automatically categorize matching descriptions on future statement uploads. Add a rule or check 'Apply to future imports' when editing a transaction."
-                  action={
-                    <button
-                      onClick={openCreateRule}
-                      className="px-4 py-2 bg-mint text-navy font-semibold text-xs rounded-xl"
-                    >
-                      + Create Rule
-                    </button>
-                  }
+                  action={<Button size="sm" onClick={openCreateRule}>+ Create Rule</Button>}
                 />
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-[#E4E7EC] border border-[#E4E7EC] rounded-lg overflow-hidden">
                   {rules.map((rule) => (
                     <div
                       key={rule.id}
-                      className="p-3.5 bg-navy rounded-xl border border-gray-800 flex flex-wrap items-center justify-between gap-3"
+                      className="px-4 py-3 bg-[#FFFFFF] hover:bg-[#F6F8FA] flex flex-wrap items-center justify-between gap-3 transition-colors"
                     >
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <code className="text-xs font-mono bg-navy-light text-mint px-2 py-0.5 rounded border border-gray-700">
+                          <code className="text-xs font-mono bg-[#E7F5EE] text-[#064E3B] px-2 py-0.5 rounded border border-[#047857]/20">
                             {rule.pattern}
                           </code>
-                          <span className="text-gray-400 text-xs">→</span>
-                          <span className="text-sm font-semibold text-white">{rule.category_name}</span>
+                          <span className="text-[#667085] text-xs">→</span>
+                          <span className="text-sm font-semibold text-[#172B26]">{rule.category_name}</span>
                         </div>
-                        <p className="text-[11px] text-gray-400 mt-1">
+                        <p className="text-[11px] text-[#667085] mt-1">
                           Match: {rule.match_type} · Priority: {rule.priority}
                         </p>
                       </div>
-                      <button
-                        onClick={() => setDeleteRuleTarget(rule)}
-                        className="text-coral hover:text-coral-dark text-xs font-medium"
+                      <Button
+                        variant="danger-outline"
+                        size="sm"
                         aria-label={`Delete rule ${rule.pattern}`}
+                        onClick={() => setDeleteRuleTarget(rule)}
                       >
                         Delete
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
               )}
-            </Card>
+            </SurfaceCard>
 
-            {/* System Categories Reference */}
-            <Card title={`Built-in System Categories (${systemCategories.length})`}>
+            <SurfaceCard title={`Built-in System Categories (${systemCategories.length})`}>
               <div className="flex flex-wrap gap-2">
                 {systemCategories.map((cat) => (
-                  <span
-                    key={cat.id}
-                    className="px-3 py-1 rounded-full bg-navy border border-gray-800 text-xs text-gray-300"
-                  >
-                    {cat.name}{' '}
-                    <span className="text-[10px] text-gray-500 capitalize">({cat.category_type})</span>
-                  </span>
+                  <Badge key={cat.id} variant="neutral" className="px-2.5 py-1 text-xs">
+                    <span>{cat.name}</span>
+                    <span className="text-[10px] text-[#98A2B3] capitalize">({cat.category_type})</span>
+                  </Badge>
                 ))}
               </div>
-            </Card>
+            </SurfaceCard>
           </div>
         )}
       </div>
 
       {/* Create / Edit Category Modal */}
-      {catModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-              <h3 className="text-lg font-bold text-white">
-                {editingCat ? 'Edit Custom Category' : 'New Custom Category'}
-              </h3>
-              <button
-                onClick={() => setCatModalOpen(false)}
-                aria-label="Close category modal"
-                className="text-gray-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleSaveCategory} className="pt-4 space-y-4">
-              {catError && (
-                <div className="p-3 bg-coral/10 border border-coral/30 rounded-xl text-coral text-xs">
-                  {catError}
-                </div>
-              )}
-              <div>
-                <label htmlFor="cat-name" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                  Category Name *
-                </label>
-                <input
-                  id="cat-name"
-                  type="text"
-                  required
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="e.g. Pet Care, Cloud Tools"
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="cat-type" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                    Type *
-                  </label>
-                  <select
-                    id="cat-type"
-                    value={catType}
-                    onChange={(e) => setCatType(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  >
-                    {CATEGORY_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>{t.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="cat-icon" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                    Icon (optional)
-                  </label>
-                  <input
-                    id="cat-icon"
-                    type="text"
-                    value={catIcon}
-                    onChange={(e) => setCatIcon(e.target.value)}
-                    placeholder="e.g. 🐾"
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="cat-color" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                  Color Hex
-                </label>
-                <input
-                  id="cat-color"
-                  type="text"
-                  value={catColor}
-                  onChange={(e) => setCatColor(e.target.value)}
-                  placeholder="#7de3d1"
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                />
-              </div>
-              <div className="pt-3 flex justify-end gap-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setCatModalOpen(false)}
-                  className="px-4 py-2 text-sm font-semibold text-gray-300 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={catSaving}
-                  className="px-5 py-2 bg-mint text-navy font-semibold text-sm rounded-xl hover:bg-mint-dark disabled:opacity-50"
-                >
-                  {catSaving ? 'Saving...' : 'Save Category'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={catModalOpen}
+        onClose={() => setCatModalOpen(false)}
+        title={editingCat ? 'Edit Custom Category' : 'New Custom Category'}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveCategory} className="space-y-4">
+          {catError && <ErrorPanel message={catError} />}
+          <FieldGroup label="Category Name" htmlFor="cat-name" required>
+            <Input
+              id="cat-name"
+              type="text"
+              required
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="e.g. Pet Care, Cloud Tools"
+            />
+          </FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Type" htmlFor="cat-type" required>
+              <Select id="cat-type" value={catType} onChange={(e) => setCatType(e.target.value)}>
+                {CATEGORY_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </Select>
+            </FieldGroup>
+            <FieldGroup label="Icon (optional)" htmlFor="cat-icon">
+              <Input
+                id="cat-icon"
+                type="text"
+                value={catIcon}
+                onChange={(e) => setCatIcon(e.target.value)}
+                placeholder="e.g. 🐾"
+              />
+            </FieldGroup>
           </div>
-        </div>
-      )}
+          <FieldGroup label="Color Hex" htmlFor="cat-color">
+            <Input
+              id="cat-color"
+              type="text"
+              value={catColor}
+              onChange={(e) => setCatColor(e.target.value)}
+              placeholder="#047857"
+            />
+          </FieldGroup>
+          <div className="pt-3 flex justify-end gap-2.5 border-t border-[#E4E7EC]">
+            <Button variant="secondary" onClick={() => setCatModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={catSaving}>
+              {catSaving ? 'Saving...' : 'Save Category'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Create Rule Modal */}
-      {ruleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-              <h3 className="text-lg font-bold text-white">New Auto-Categorization Rule</h3>
-              <button
-                onClick={() => setRuleModalOpen(false)}
-                aria-label="Close rule modal"
-                className="text-gray-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleSaveRule} className="pt-4 space-y-4">
-              {ruleError && (
-                <div className="p-3 bg-coral/10 border border-coral/30 rounded-xl text-coral text-xs">
-                  {ruleError}
-                </div>
-              )}
-              <div>
-                <label htmlFor="rule-pattern" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                  Merchant / Narration Pattern *
-                </label>
-                <input
-                  id="rule-pattern"
-                  type="text"
-                  required
-                  minLength={2}
-                  value={rulePattern}
-                  onChange={(e) => setRulePattern(e.target.value)}
-                  placeholder="e.g. BLUE TOKAI"
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                />
-              </div>
-              <div>
-                <label htmlFor="rule-category" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                  Assign Category *
-                </label>
-                <select
-                  id="rule-category"
-                  value={ruleCategoryName}
-                  onChange={(e) => setRuleCategoryName(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="rule-match" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                    Match Type
-                  </label>
-                  <select
-                    id="rule-match"
-                    value={ruleMatchType}
-                    onChange={(e) => setRuleMatchType(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  >
-                    {MATCH_TYPES.map((m) => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="rule-priority" className="block text-xs font-semibold text-gray-300 uppercase mb-1">
-                    Priority
-                  </label>
-                  <input
-                    id="rule-priority"
-                    type="number"
-                    value={rulePriority}
-                    onChange={(e) => setRulePriority(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-              </div>
-              <div className="pt-3 flex justify-end gap-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setRuleModalOpen(false)}
-                  className="px-4 py-2 text-sm font-semibold text-gray-300 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={ruleSaving}
-                  className="px-5 py-2 bg-mint text-navy font-semibold text-sm rounded-xl hover:bg-mint-dark disabled:opacity-50"
-                >
-                  {ruleSaving ? 'Saving...' : 'Save Rule'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={ruleModalOpen}
+        onClose={() => setRuleModalOpen(false)}
+        title="New Auto-Categorization Rule"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveRule} className="space-y-4">
+          {ruleError && <ErrorPanel message={ruleError} />}
+          <FieldGroup label="Merchant / Narration Pattern" htmlFor="rule-pattern" required>
+            <Input
+              id="rule-pattern"
+              type="text"
+              required
+              minLength={2}
+              value={rulePattern}
+              onChange={(e) => setRulePattern(e.target.value)}
+              placeholder="e.g. BLUE TOKAI"
+            />
+          </FieldGroup>
+          <FieldGroup label="Assign Category" htmlFor="rule-category" required>
+            <Select id="rule-category" value={ruleCategoryName} onChange={(e) => setRuleCategoryName(e.target.value)}>
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>{c.name}</option>
+              ))}
+            </Select>
+          </FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Match Type" htmlFor="rule-match">
+              <Select id="rule-match" value={ruleMatchType} onChange={(e) => setRuleMatchType(e.target.value)}>
+                {MATCH_TYPES.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </Select>
+            </FieldGroup>
+            <FieldGroup label="Priority" htmlFor="rule-priority">
+              <Input
+                id="rule-priority"
+                type="number"
+                value={rulePriority}
+                onChange={(e) => setRulePriority(e.target.value)}
+              />
+            </FieldGroup>
           </div>
-        </div>
-      )}
+          <div className="pt-3 flex justify-end gap-2.5 border-t border-[#E4E7EC]">
+            <Button variant="secondary" onClick={() => setRuleModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={ruleSaving}>
+              {ruleSaving ? 'Saving...' : 'Save Rule'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
-      <ConfirmModal
+      <ConfirmDialog
         open={deleteCatTarget !== null}
         title="Delete custom category?"
         message={
@@ -570,7 +465,7 @@ export default function Categories() {
         onCancel={() => setDeleteCatTarget(null)}
       />
 
-      <ConfirmModal
+      <ConfirmDialog
         open={deleteRuleTarget !== null}
         title="Delete auto-categorization rule?"
         message={

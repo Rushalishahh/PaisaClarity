@@ -1,114 +1,60 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import BrandMark from '../components/auth/BrandMark'
+import AuthForm from '../components/auth/AuthForm'
+import { getSafeReturnPath } from '../components/auth/authHelpers'
 
 function Signup() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [fullName, setFullName] = useState("")
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
+  const location = useLocation()
+  const returnPath = getSafeReturnPath(location.state)
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-    setError("")
-    setLoading(true)
-
-    try {
-      const data = await api("/auth/signup", {
-        method: "POST",
-        body: { email, password, full_name: fullName },
-      })
-
-      localStorage.setItem("token", data.access_token)
-      navigate("/dashboard")
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+  function handleSuccess() {
+    if (returnPath) {
+      navigate(returnPath, { replace: true })
+    } else {
+      navigate('/', { replace: true })
     }
   }
 
   return (
-    <div className="min-h-screen bg-navy flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-navy-light rounded-3xl p-8 shadow-2xl">
-        <div className="mb-4">
-          <Link to="/" className="text-xs text-gray-400 hover:text-mint transition-colors">
-            ← Back to home
-          </Link>
+    <div className="min-h-screen bg-[#F8F7F3] text-[#172B26] flex flex-col">
+      <div className="max-w-[1320px] w-full mx-auto flex-1 flex">
+        <div className="hidden lg:block w-12 shrink-0 landing-hatch-rail border-r border-[#DBD5C9]/80" />
+        <div className="flex-1 flex flex-col justify-center items-center px-5 py-12">
+          <div className="w-full max-w-md">
+            <div className="flex items-center justify-between mb-6">
+              <Link
+                to="/"
+                className="text-sm font-medium text-[#5F7A6D] hover:text-[#103B2B] transition-colors"
+              >
+                ← Back to home
+              </Link>
+              <BrandMark />
+            </div>
+
+            <div className="bg-white border border-[#DBD5C9] rounded-3xl p-7 sm:p-9 shadow-sm">
+              <div className="mb-6">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F8F7F3] border border-[#DBD5C9] text-[11px] font-medium tracking-wider uppercase text-[#5F7A6D]">
+                  Get Started
+                </span>
+                <h1 className="font-serif text-3xl font-medium tracking-tight text-[#103B2B] mt-3">
+                  Create your account
+                </h1>
+                <p className="mt-1.5 text-sm text-[#667085]">
+                  Organize statements, track budgets, and query your ledger with clarity.
+                </p>
+              </div>
+
+              <AuthForm
+                mode="signup"
+                onSuccess={handleSuccess}
+                switchLinkTo="/login"
+                switchLinkState={location.state}
+              />
+            </div>
+          </div>
         </div>
-        <h1 className="text-3xl font-bold text-white mb-1">Create your account</h1>
-        <p className="text-gray-400 mb-8">Start tracking your finances in minutes</p>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label htmlFor="signup-name" className="block text-sm text-gray-300 mb-1.5">Full name</label>
-            <input
-              id="signup-name"
-              name="full_name"
-              type="text"
-              autoComplete="name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              required
-              className="w-full bg-navy border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-mint transition-colors"
-              placeholder="Jane Doe"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="signup-email" className="block text-sm text-gray-300 mb-1.5">Email</label>
-            <input
-              id="signup-email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full bg-navy border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-mint transition-colors"
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="signup-password" className="block text-sm text-gray-300 mb-1.5">Password</label>
-            <input
-              id="signup-password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full bg-navy border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-mint transition-colors"
-              placeholder="••••••••"
-            />
-          </div>
-
-          {error && (
-            <p className="text-coral text-sm bg-coral/10 border border-coral/30 rounded-lg px-4 py-2">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl py-3 transition-colors disabled:opacity-60"
-          >
-            {loading ? "Creating account..." : "Sign Up"}
-          </button>
-        </form>
-
-        <p className="text-gray-400 text-sm text-center mt-6">
-          Already have an account?{" "}
-          <Link to="/login" className="text-mint hover:underline">
-            Log in
-          </Link>
-        </p>
+        <div className="hidden lg:block w-12 shrink-0 landing-hatch-rail border-l border-[#DBD5C9]/80" />
       </div>
     </div>
   )

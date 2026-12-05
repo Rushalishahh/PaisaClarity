@@ -20,25 +20,29 @@ import ProtectedRoute from './components/ProtectedRoute'
 function NotFound() {
   const isLoggedIn = Boolean(localStorage.getItem('token'))
   return (
-    <div className="min-h-screen bg-navy flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-navy-light border border-gray-800 rounded-3xl p-8 text-center shadow-2xl">
-        <p className="text-mint font-mono text-sm font-semibold mb-2">404</p>
-        <h1 className="text-2xl font-bold text-white mb-2">Page not found</h1>
-        <p className="text-sm text-gray-400 mb-6">
+    <div className="min-h-screen bg-[#F6F8FA] flex items-center justify-center px-4">
+      <div className="max-w-md w-full bg-white border border-[#E4E7EC] rounded-2xl p-8 text-center shadow-sm">
+        <p className="text-[#047857] font-mono text-xs font-semibold tracking-wider uppercase mb-2">
+          404
+        </p>
+        <h1 className="text-2xl font-semibold text-[#172B26] tracking-tight mb-2">
+          Page not found
+        </h1>
+        <p className="text-sm text-[#667085] mb-6">
           The page you requested does not exist or has been moved.
         </p>
         <div className="flex items-center justify-center gap-3">
           {isLoggedIn && (
             <Link
               to="/dashboard"
-              className="px-4 py-2 bg-mint hover:bg-mint-dark text-navy font-semibold text-sm rounded-xl transition-colors"
+              className="px-4 py-2.5 bg-[#047857] hover:bg-[#064E3B] text-white font-semibold text-sm rounded-lg transition-colors"
             >
               Go to Dashboard
             </Link>
           )}
           <Link
             to="/"
-            className="px-4 py-2 border border-gray-700 text-gray-200 hover:bg-navy font-medium text-sm rounded-xl transition-colors"
+            className="px-4 py-2.5 border border-[#E4E7EC] bg-white text-[#172B26] hover:bg-[#F6F8FA] font-medium text-sm rounded-lg transition-colors"
           >
             Home
           </Link>

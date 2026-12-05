@@ -20,25 +20,47 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
       password: 'StrongPassword@2026!',
     };
 
-    // 1. Signup
-    await page.goto('/signup');
+    // 1. Landing Page Auth Modals, Password Toggle, Inline Validation & Authenticated State
+    await page.goto('/');
+    await expect(page.locator('header nav a:has-text("Pricing")')).toHaveCount(0);
+    await page.click('header button:has-text("Sign Up")');
+    await expect(page.locator('#signup-name')).toBeVisible({ timeout: 5000 });
     await page.fill('#signup-name', user.name);
     await page.fill('#signup-email', user.email);
     await page.fill('#signup-password', user.password);
-    await page.click('button[type="submit"]');
-    await page.waitForURL(/.*dashboard/, { timeout: 15000 });
+    await page.click('button[type="submit"]:has-text("Create Account")');
+    await page.waitForSelector('header a:has-text("Open Dashboard")', { timeout: 15000 });
+    expect(new URL(page.url()).pathname).toBe('/');
 
-    // 2. Test invalid login keeps inline error without wiping page, then log back in
-    await page.click('button:has-text("Log out")');
-    await page.waitForURL(/.*login/, { timeout: 10000 });
+    // 2. Log out on Landing, test invalid password inline error & visibility toggle, then Protected Route return
+    await page.click('header button[aria-haspopup="menu"]');
+    await page.click('button[role="menuitem"]:has-text("Log out")');
+    await page.waitForSelector('header button:has-text("Log In")', { timeout: 10000 });
+
+    await page.click('header button:has-text("Log In")');
     await page.fill('#login-email', user.email);
     await page.fill('#login-password', 'WrongPass!999');
-    await page.click('button[type="submit"]');
+    await page.click('button[aria-label="Show password"]');
+    await expect(page.locator('#login-password')).toHaveAttribute('type', 'text');
+    await page.click('button[type="submit"]:has-text("Sign In")');
     await expect(page.locator('text=Incorrect email or password')).toBeVisible({ timeout: 8000 });
 
     await page.fill('#login-password', user.password);
+    await page.click('button[type="submit"]:has-text("Sign In")');
+    await page.waitForSelector('header a:has-text("Open Dashboard")', { timeout: 10000 });
+    expect(new URL(page.url()).pathname).toBe('/');
+
+    // Protected route redirect + return flow (/budgets -> /login -> /budgets), then back to /dashboard
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/budgets');
+    await page.waitForURL(/.*login/, { timeout: 10000 });
+    await page.fill('#login-email', user.email);
+    await page.fill('#login-password', user.password);
     await page.click('button[type="submit"]');
-    await page.waitForURL(/.*dashboard/, { timeout: 10000 });
+    await page.waitForURL(/.*\/budgets/, { timeout: 10000 });
+    await expect(page.locator('h1:has-text("Monthly Budgets")')).toBeVisible({ timeout: 10000 });
+    await page.goto('/dashboard');
+    await expect(page.locator('h1:has-text("Dashboard")')).toBeVisible({ timeout: 10000 });
 
     // 3. Upload fresh CSV statement + overlap duplicate CSV + xlsx + custom-columns mapping CSV
     const fileInput = page.locator('input[type="file"]');
@@ -103,12 +125,12 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     // 4. Custom Categories & Auto-Rules (/categories)
     await page.goto('/categories');
     await expect(page.locator('h1:has-text("Categories")')).toBeVisible({ timeout: 10000 });
-    await page.click('button:has-text("+ New Category")');
+    await page.click('button:has-text("New Category")');
     await page.fill('#cat-name', 'QA Pet Care');
     await page.click('button:has-text("Save Category")');
     await expect(page.locator('text=QA Pet Care').first()).toBeVisible({ timeout: 10000 });
 
-    await page.click('button:has-text("+ Add Auto-Rule")');
+    await page.click('button:has-text("Add Auto-Rule")');
     await page.fill('#rule-pattern', 'PAWSOME');
     await page.selectOption('#rule-category', 'QA Pet Care');
     await page.click('button:has-text("Save Rule")');
@@ -120,7 +142,7 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
 
     // 5. Accounts & Liability Handling (/accounts)
     await page.goto('/accounts');
-    await page.click('button:has-text("+ Add Account")');
+    await page.click('button:has-text("Add Account")');
     await page.fill('input[placeholder*="HDFC Salary"]', 'Primary Savings QA');
     await page.fill('input[type="number"]', '50000');
     await page.click('button:has-text("Create Account")');
@@ -150,7 +172,7 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
 
     // 6. Budgets (/budgets) - Create & Edit + reload persistence
     await page.goto('/budgets');
-    await page.click('button:has-text("+ Create Budget")');
+    await page.click('button:has-text("Create Budget")');
     await page.fill('input[placeholder="Optional total limit"]', '45000');
     await page.click('button:has-text("Save Budget")');
     await expect(page.locator('text=Category Spending Allocations').first()).toBeVisible({ timeout: 10000 });
@@ -166,7 +188,7 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
 
     // 7. Savings Goals & Contributions (/savings-goals) - Create + Deposit + reload persistence
     await page.goto('/savings-goals');
-    await page.click('button:has-text("+ New Goal")');
+    await page.click('button:has-text("New Goal")');
     await page.fill('input[placeholder*="Emergency Fund"]', 'QA Backup Fund');
     await page.fill('input[placeholder="e.g. 100000"]', '100000');
     await page.click('button:has-text("Save Goal")');
@@ -182,7 +204,7 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
 
     // 8. Recurring Payments (/recurring) - Create + Edit + reload persistence
     await page.goto('/recurring');
-    await page.click('button:has-text("+ Add Recurring")');
+    await page.click('button:has-text("Add Recurring")');
     await page.fill('input[placeholder*="Netflix"]', 'QA Cloud Storage');
     await page.fill('input[placeholder="e.g. 649"]', '999');
     await page.click('button:has-text("Save Payment")');

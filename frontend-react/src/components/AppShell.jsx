@@ -106,7 +106,7 @@ export function Wordmark({ compact = false, tone = 'dark' }) {
   )
 }
 
-export default function AppShell({ children, surface = 'legacy', fullHeight = false }) {
+export default function AppShell({ children, fullHeight = false }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [user, setUser] = useState(null)
@@ -180,7 +180,6 @@ export default function AppShell({ children, surface = 'legacy', fullHeight = fa
 
   const displayName = user?.full_name?.trim() || user?.email || ''
   const initial = displayName ? displayName[0].toUpperCase() : null
-  const isLightSurface = surface === 'light'
 
   return (
     <div className="min-h-screen bg-[#F6F8FA] text-[#172B26] flex flex-col md:flex-row">
@@ -429,13 +428,7 @@ export default function AppShell({ children, surface = 'legacy', fullHeight = fa
             : 'p-4 sm:p-6 lg:p-8'
         }`}
       >
-        {isLightSurface ? (
-          children
-        ) : (
-          <div className="bg-[#0F1420] text-slate-100 rounded-2xl border border-[#1E293B] p-4 sm:p-6 shadow-sm">
-            {children}
-          </div>
-        )}
+        {children}
       </main>
     </div>
   )

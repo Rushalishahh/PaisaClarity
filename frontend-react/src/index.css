@@ -2,8 +2,9 @@
 
 @theme {
   --font-sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces", Georgia, "Times New Roman", serif;
 
-  /* Phase 14B Light-First Fintech Design System Tokens */
+  /* Phase 14B Light-First Workspace Tokens */
   --color-canvas: #F6F8FA;
   --color-surface: #FFFFFF;
   --color-subtle: #F9FAFB;
@@ -20,13 +21,13 @@
   --color-warning: #D97706;
   --color-warning-soft: #FFFBEB;
 
-  /* Preserved Legacy Tokens for Un-redesigned Pages (Checkpoint A Boundary) */
-  --color-navy: #0f1420;
-  --color-navy-light: #1a2133;
-  --color-mint: #7de3d1;
-  --color-mint-dark: #4fc9b3;
-  --color-coral: #f5a3c7;
-  --color-coral-dark: #ea7bab;
+  /* Phase 14B Editorial Landing & Auth Tokens */
+  --color-cream: #F8F7F3;
+  --color-forest: #103B2B;
+  --color-forest-hover: #0B2A1E;
+  --color-sage: #5F7A6D;
+  --color-sage-soft: #98ABA1;
+  --color-warm-border: #DBD5C9;
 }
 
 @layer base {
@@ -41,4 +42,14 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.landing-hatch-rail {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(219, 213, 201, 0.55) 0px,
+    rgba(219, 213, 201, 0.55) 1px,
+    transparent 1px,
+    transparent 9px
+  );
 }

@@ -1,9 +1,29 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import AppShell from '../components/AppShell'
-import { Card, Skeleton, ConfirmModal, EmptyState } from '../components/UI'
-import { useToast } from '../components/ToastContext'
 import { api, ApiError } from '../api'
+import AppShell from '../components/AppShell'
+import {
+  AccountsIcon,
+  AlertIcon,
+  CheckCircleIcon,
+  PlusIcon,
+} from '../components/Icons'
+import { useToast } from '../components/ToastContext'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyPanel,
+  ErrorPanel,
+  FieldGroup,
+  Input,
+  MetricCard,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonBlock,
+  SurfaceCard,
+} from '../components/ds'
 import { formatINR } from '../utils/format'
 
 const ACCOUNT_TYPES = [
@@ -38,7 +58,7 @@ export default function Accounts() {
   const [maskedIdentifier, setMaskedIdentifier] = useState('')
 
   // Reconcile Form states
-  const [reconcileMode, setReconcileMode] = useState('inplace') // 'inplace' or 'merge'
+  const [reconcileMode, setReconcileMode] = useState('inplace')
   const [reconName, setReconName] = useState('')
   const [reconType, setReconType] = useState('savings')
   const [reconMask, setReconMask] = useState('')
@@ -77,7 +97,6 @@ export default function Accounts() {
     }
   }, [showArchived])
 
-  // Summary Metrics
   const verifiedAccounts = accounts.filter((a) => a.is_reconciled && a.account_type !== 'imported' && !a.is_archived)
   const unreconciledAccounts = accounts.filter((a) => !a.is_reconciled || a.account_type === 'imported')
   const totalVerifiedNetWorth = verifiedAccounts.reduce((acc, a) => {
@@ -90,7 +109,6 @@ export default function Accounts() {
     return isLiability && bal < 0 ? acc + Math.abs(bal) : acc
   }, 0)
 
-  // Open Create Modal
   function handleOpenCreate() {
     setName('')
     setAccountType('savings')
@@ -100,7 +118,6 @@ export default function Accounts() {
     setCreateModalOpen(true)
   }
 
-  // Submit Create
   async function handleCreate(e) {
     e.preventDefault()
     try {
@@ -115,6 +132,7 @@ export default function Accounts() {
           masked_identifier: maskedIdentifier.trim() || null,
         },
       })
+      toast.success('Account created')
       setCreateModalOpen(false)
       fetchAccounts()
     } catch (err) {
@@ -124,7 +142,6 @@ export default function Accounts() {
     }
   }
 
-  // Open Edit Modal
   function handleOpenEdit(acc) {
     setEditAccount(acc)
     setName(acc.name)
@@ -134,7 +151,6 @@ export default function Accounts() {
     setActionError(null)
   }
 
-  // Submit Edit
   async function handleEdit(e) {
     e.preventDefault()
     if (!editAccount) return
@@ -150,6 +166,7 @@ export default function Accounts() {
           masked_identifier: maskedIdentifier.trim() || null,
         },
       })
+      toast.success('Account updated')
       setEditAccount(null)
       fetchAccounts()
     } catch (err) {
@@ -159,7 +176,6 @@ export default function Accounts() {
     }
   }
 
-  // Open Reconcile Modal
   function handleOpenReconcile(acc) {
     setReconcileAccount(acc)
     setReconcileMode('inplace')
@@ -171,7 +187,6 @@ export default function Accounts() {
     setActionError(null)
   }
 
-  // Submit Reconcile
   async function handleReconcile(e) {
     e.preventDefault()
     if (!reconcileAccount) return
@@ -191,6 +206,7 @@ export default function Accounts() {
         method: 'POST',
         body,
       })
+      toast.success('Account reconciled')
       setReconcileAccount(null)
       fetchAccounts()
     } catch (err) {
@@ -200,7 +216,6 @@ export default function Accounts() {
     }
   }
 
-  // Archive / Unarchive
   async function handleToggleArchive(acc) {
     try {
       const endpoint = acc.is_archived ? `/accounts/${acc.id}/unarchive` : `/accounts/${acc.id}/archive`
@@ -212,7 +227,6 @@ export default function Accounts() {
     }
   }
 
-  // Delete Account
   async function handleDeleteConfirm() {
     if (!deleteAccountTarget) return
     try {
@@ -230,210 +244,186 @@ export default function Accounts() {
   }
 
   return (
-    <AppShell>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Financial Accounts</h1>
-            <p className="text-gray-400 text-sm mt-1">
-              Manage bank accounts, cards, and tracked balances with verified reconciliation.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showArchived}
-                onChange={(e) => setShowArchived(e.target.checked)}
-                className="rounded border-gray-700 bg-navy text-mint focus:ring-mint focus:ring-offset-navy"
-              />
-              <span>Show Archived</span>
-            </label>
-            <button
-              onClick={handleOpenCreate}
-              className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-sm transition-colors flex items-center gap-2 shadow-sm"
-            >
-              <span>+ Add Account</span>
-            </button>
-          </div>
-        </div>
+    <AppShell surface="light">
+      <div className="max-w-[1380px] mx-auto space-y-6">
+        <PageHeader
+          title="Financial Accounts"
+          description="Manage bank accounts, credit cards, and wallets with verified reconciliation."
+          actions={
+            <>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#667085] bg-[#FFFFFF] border border-[#E4E7EC] rounded-lg px-3 py-2 cursor-pointer hover:text-[#172B26]">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => setShowArchived(e.target.checked)}
+                  className="rounded border-[#E4E7EC] text-[#047857] focus:ring-[#047857]"
+                />
+                <span>Show Archived</span>
+              </label>
+              <Button onClick={handleOpenCreate}>
+                <PlusIcon className="w-4 h-4" />
+                <span>Add Account</span>
+              </Button>
+            </>
+          }
+        />
 
-        {/* Unreconciled Warning Banner */}
         {unreconciledAccounts.length > 0 && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-200">
-            <div className="flex items-center gap-3">
-              <span className="text-xl">⚠️</span>
+          <div className="rounded-xl border border-[#F59E0B]/35 bg-[#FFFBEB] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <AlertIcon className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-sm">
+                <p className="font-semibold text-sm text-[#172B26]">
                   {unreconciledAccounts.length} Unreconciled Imported Account(s)
                 </p>
-                <p className="text-xs text-amber-300/80 mt-0.5">
+                <p className="text-xs text-[#667085] mt-0.5">
                   Transactions imported from statements are stored safely, but excluded from verified net worth until reconciled.
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => handleOpenReconcile(unreconciledAccounts[0])}
-              className="bg-amber-500 hover:bg-amber-400 text-navy font-semibold text-xs px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
-            >
+            <Button size="sm" variant="secondary" onClick={() => handleOpenReconcile(unreconciledAccounts[0])}>
               Reconcile Now
-            </button>
+            </Button>
           </div>
         )}
 
-        {/* Stats Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="p-5">
-            <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold">Total Verified Net Worth</p>
-            <p className="text-2xl font-bold text-mint mt-2">{formatINR(totalVerifiedNetWorth)}</p>
-            <p className="text-xs text-gray-400 mt-1">
-              {totalVerifiedLiabilities > 0
+          <MetricCard
+            label="Total Verified Net Worth"
+            value={formatINR(totalVerifiedNetWorth)}
+            tone={totalVerifiedNetWorth >= 0 ? 'positive' : 'danger'}
+            subtext={
+              totalVerifiedLiabilities > 0
                 ? `Net of ${formatINR(totalVerifiedLiabilities)} card/loan liability`
-                : 'Calculated from verified accounts'}
-            </p>
-          </Card>
-          <Card className="p-5">
-            <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold">Verified Accounts</p>
-            <p className="text-2xl font-bold text-white mt-2">{verifiedAccounts.length}</p>
-            <p className="text-xs text-gray-400 mt-1">Active bank and wallet accounts</p>
-          </Card>
-          <Card className="p-5">
-            <p className="text-gray-400 text-xs uppercase tracking-wider font-semibold">Pending Reconciliation</p>
-            <p className="text-2xl font-bold text-amber-400 mt-2">{unreconciledAccounts.length}</p>
-            <p className="text-xs text-gray-400 mt-1">Imported placeholder accounts</p>
-          </Card>
+                : 'Calculated from verified accounts'
+            }
+            icon={<AccountsIcon className="w-4 h-4 text-[#047857]" />}
+          />
+          <MetricCard
+            label="Verified Accounts"
+            value={verifiedAccounts.length}
+            subtext="Active bank, wallet & card accounts"
+            icon={<CheckCircleIcon className="w-4 h-4 text-[#047857]" />}
+          />
+          <MetricCard
+            label="Pending Reconciliation"
+            value={unreconciledAccounts.length}
+            tone={unreconciledAccounts.length > 0 ? 'warning' : 'default'}
+            subtext="Imported placeholder accounts awaiting review"
+            icon={<AlertIcon className="w-4 h-4 text-[#D97706]" />}
+          />
         </div>
 
-        {/* Content Area */}
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
+            <SkeletonBlock className="h-44" />
+            <SkeletonBlock className="h-44" />
+            <SkeletonBlock className="h-44" />
           </div>
         ) : error ? (
-          <div className="bg-coral/10 border border-coral/30 rounded-2xl p-6 text-center text-coral">
-            <p>{error}</p>
-            <button onClick={fetchAccounts} className="mt-3 text-sm underline font-semibold">
-              Retry
-            </button>
-          </div>
+          <ErrorPanel
+            message={error}
+            action={<Button size="sm" variant="secondary" onClick={fetchAccounts}>Retry</Button>}
+          />
         ) : accounts.length === 0 ? (
-          <Card className="py-12">
-            <EmptyState
+          <SurfaceCard>
+            <EmptyPanel
+              icon={<AccountsIcon className="w-5 h-5" />}
               title="No Accounts Found"
               description="Add your bank accounts, credit cards, or digital wallets to start tracking balances and movements."
-              action={
-                <button
-                  onClick={handleOpenCreate}
-                  className="bg-mint text-navy font-semibold px-4 py-2 rounded-xl text-sm"
-                >
-                  Create Your First Account
-                </button>
-              }
+              action={<Button onClick={handleOpenCreate}>Create Your First Account</Button>}
             />
-          </Card>
+          </SurfaceCard>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {accounts.map((acc) => {
               const isVerified = acc.is_reconciled && acc.account_type !== 'imported'
+              const isNeg = Number(acc.calculated_balance) < 0
               return (
                 <div
                   key={acc.id}
-                  className={`bg-navy-light border rounded-2xl p-5 flex flex-col justify-between transition-all ${
+                  className={`bg-[#FFFFFF] border rounded-xl p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col justify-between transition-colors ${
                     acc.is_archived
-                      ? 'border-gray-800 opacity-60'
+                      ? 'border-[#E4E7EC] opacity-65'
                       : isVerified
-                      ? 'border-gray-700/60 hover:border-mint/40 shadow-lg'
-                      : 'border-amber-500/40 bg-navy-light/90'
+                        ? 'border-[#E4E7EC] hover:border-[#047857]/40'
+                        : 'border-[#F59E0B]/40 bg-[#FFFBEB]/30'
                   }`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-white font-semibold text-base flex items-center gap-2">
-                          {acc.name}
-                          {acc.is_archived && (
-                            <span className="text-[10px] uppercase font-bold bg-gray-800 text-gray-400 px-1.5 py-0.5 rounded">
-                              Archived
-                            </span>
-                          )}
-                        </h3>
-                        <p className="text-gray-400 text-xs capitalize mt-0.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-[#172B26] font-semibold text-base truncate">{acc.name}</h3>
+                          {acc.is_archived && <Badge variant="neutral">Archived</Badge>}
+                        </div>
+                        <p className="text-[#667085] text-xs capitalize mt-0.5 tabular-nums">
                           {acc.account_type.replace('_', ' ')}
                           {acc.masked_identifier ? ` •••• ${acc.masked_identifier}` : ''}
                         </p>
                       </div>
-
-                      {/* Reconciliation Badge */}
                       {isVerified ? (
-                        <span className="text-[10px] font-semibold bg-mint/15 text-mint border border-mint/30 px-2 py-0.5 rounded-full">
-                          Verified
-                        </span>
+                        <Badge variant="primary">Verified</Badge>
                       ) : (
-                        <span className="text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full">
-                          Unreconciled
-                        </span>
+                        <Badge variant="warning">Unreconciled</Badge>
                       )}
                     </div>
 
-                    {/* Balance Display */}
-                    <div className="mt-4 pt-3 border-t border-gray-800/80">
-                      <p className="text-xs text-gray-400">
+                    <div className="mt-4 pt-3 border-t border-[#E4E7EC]">
+                      <p className="text-xs text-[#667085]">
                         {acc.account_type === 'credit_card' || acc.account_type === 'loan'
                           ? 'Statement Balance (Negative = Owed)'
                           : 'Calculated Balance'}
                       </p>
                       {isVerified ? (
-                        <p className={`text-xl font-bold mt-0.5 ${
-                          Number(acc.calculated_balance) < 0 ? 'text-coral' : 'text-white'
-                        }`}>
+                        <p className={`text-xl font-semibold tabular-nums mt-0.5 ${isNeg ? 'text-[#DC2626]' : 'text-[#172B26]'}`}>
                           {formatINR(acc.calculated_balance)}
                         </p>
                       ) : (
-                        <p className="text-sm font-semibold text-amber-300/80 mt-0.5">
-                          Pending Reconciliation
-                        </p>
+                        <p className="text-sm font-semibold text-[#B45309] mt-1">Pending Reconciliation</p>
                       )}
-                      <p className="text-[11px] text-gray-400 mt-1">
+                      <p className="text-[11px] text-[#667085] mt-1 tabular-nums">
                         {acc.transaction_count} transaction(s) tracked
                       </p>
                     </div>
                   </div>
 
-                  {/* Actions */}
-                  <div className="mt-5 pt-3 border-t border-gray-800 flex items-center justify-between gap-2 text-xs">
+                  <div className="mt-5 pt-3 border-t border-[#E4E7EC] flex items-center justify-between gap-2 text-xs">
                     <button
+                      type="button"
                       onClick={() => navigate(`/transactions?account_id=${acc.id}`)}
-                      className="text-mint hover:underline font-semibold"
+                      className="text-[#047857] hover:underline font-semibold"
                     >
                       View Txns
                     </button>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       {!isVerified && (
                         <button
+                          type="button"
                           onClick={() => handleOpenReconcile(acc)}
-                          className="text-amber-400 hover:text-amber-300 font-semibold"
+                          className="text-[#B45309] hover:underline font-semibold"
                         >
                           Reconcile
                         </button>
                       )}
                       <button
+                        type="button"
                         onClick={() => handleOpenEdit(acc)}
-                        className="text-gray-300 hover:text-white"
+                        className="text-[#667085] hover:text-[#172B26] font-medium"
                       >
                         Edit
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleToggleArchive(acc)}
-                        className="text-gray-400 hover:text-gray-300"
+                        className="text-[#667085] hover:text-[#172B26] font-medium"
                       >
                         {acc.is_archived ? 'Unarchive' : 'Archive'}
                       </button>
                       <button
+                        type="button"
                         onClick={() => setDeleteAccountTarget(acc)}
-                        className="text-coral hover:text-coral-dark font-medium"
+                        className="text-[#DC2626] hover:underline font-medium"
                       >
                         Delete
                       </button>
@@ -447,198 +437,129 @@ export default function Accounts() {
       </div>
 
       {/* Create Account Modal */}
-      {createModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-md">
-            <h3 className="text-white font-semibold text-lg">Add Financial Account</h3>
-            <p className="text-gray-400 text-xs mt-1">
-              Add a verified account to track balance movements and transactions.
-            </p>
-
-            {actionError && (
-              <div className="bg-coral/10 border border-coral/30 rounded-xl p-3 text-coral text-xs mt-3">
-                {actionError}
-              </div>
-            )}
-
-            <form onSubmit={handleCreate} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Account Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. HDFC Salary, SBI Savings"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Account Type</label>
-                <select
-                  value={accountType}
-                  onChange={(e) => setAccountType(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                >
-                  {ACCOUNT_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Opening Balance (₹)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={openingBalance}
-                    onChange={(e) => setOpeningBalance(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Mask (optional)</label>
-                  <input
-                    type="text"
-                    maxLength={10}
-                    placeholder="e.g. 1234"
-                    value={maskedIdentifier}
-                    onChange={(e) => setMaskedIdentifier(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setCreateModalOpen(false)}
-                  className="bg-navy border border-gray-700 hover:border-gray-600 text-gray-300 px-4 py-2 rounded-xl text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
-                >
-                  {actionLoading ? 'Saving...' : 'Create Account'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={createModalOpen}
+        onClose={() => setCreateModalOpen(false)}
+        title="Add Financial Account"
+        subtitle="Add a verified account to track balance movements and transactions."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          {actionError && <ErrorPanel message={actionError} />}
+          <FieldGroup label="Account Name" htmlFor="acc-create-name" required>
+            <Input
+              id="acc-create-name"
+              type="text"
+              required
+              placeholder="e.g. HDFC Salary, SBI Savings"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </FieldGroup>
+          <FieldGroup label="Account Type" htmlFor="acc-create-type">
+            <Select id="acc-create-type" value={accountType} onChange={(e) => setAccountType(e.target.value)}>
+              {ACCOUNT_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </Select>
+          </FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Opening Balance (₹)" htmlFor="acc-create-bal">
+              <Input
+                id="acc-create-bal"
+                type="number"
+                step="0.01"
+                value={openingBalance}
+                onChange={(e) => setOpeningBalance(e.target.value)}
+              />
+            </FieldGroup>
+            <FieldGroup label="Mask (optional)" htmlFor="acc-create-mask">
+              <Input
+                id="acc-create-mask"
+                type="text"
+                maxLength={10}
+                placeholder="e.g. 1234"
+                value={maskedIdentifier}
+                onChange={(e) => setMaskedIdentifier(e.target.value)}
+              />
+            </FieldGroup>
           </div>
-        </div>
-      )}
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E4E7EC]">
+            <Button variant="secondary" onClick={() => setCreateModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={actionLoading}>
+              {actionLoading ? 'Saving...' : 'Create Account'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Edit Account Modal */}
-      {editAccount && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-md">
-            <h3 className="text-white font-semibold text-lg">Edit Account</h3>
-            <p className="text-gray-400 text-xs mt-1">Update account name, type, or identifier.</p>
-
-            {actionError && (
-              <div className="bg-coral/10 border border-coral/30 rounded-xl p-3 text-coral text-xs mt-3">
-                {actionError}
-              </div>
-            )}
-
-            <form onSubmit={handleEdit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Account Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">Account Type</label>
-                <select
-                  value={accountType}
-                  onChange={(e) => setAccountType(e.target.value)}
-                  className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                >
-                  {ACCOUNT_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Opening Balance (₹)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={openingBalance}
-                    onChange={(e) => setOpeningBalance(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">Mask (optional)</label>
-                  <input
-                    type="text"
-                    maxLength={10}
-                    value={maskedIdentifier}
-                    onChange={(e) => setMaskedIdentifier(e.target.value)}
-                    className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setEditAccount(null)}
-                  className="bg-navy border border-gray-700 hover:border-gray-600 text-gray-300 px-4 py-2 rounded-xl text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
-                >
-                  {actionLoading ? 'Saving...' : 'Update Account'}
-                </button>
-              </div>
-            </form>
+      <Modal
+        open={Boolean(editAccount)}
+        onClose={() => setEditAccount(null)}
+        title="Edit Account"
+        subtitle="Update account name, type, or identifier."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleEdit} className="space-y-4">
+          {actionError && <ErrorPanel message={actionError} />}
+          <FieldGroup label="Account Name" htmlFor="acc-edit-name" required>
+            <Input id="acc-edit-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} />
+          </FieldGroup>
+          <FieldGroup label="Account Type" htmlFor="acc-edit-type">
+            <Select id="acc-edit-type" value={accountType} onChange={(e) => setAccountType(e.target.value)}>
+              {ACCOUNT_TYPES.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </Select>
+          </FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Opening Balance (₹)" htmlFor="acc-edit-bal">
+              <Input
+                id="acc-edit-bal"
+                type="number"
+                step="0.01"
+                value={openingBalance}
+                onChange={(e) => setOpeningBalance(e.target.value)}
+              />
+            </FieldGroup>
+            <FieldGroup label="Mask (optional)" htmlFor="acc-edit-mask">
+              <Input
+                id="acc-edit-mask"
+                type="text"
+                maxLength={10}
+                value={maskedIdentifier}
+                onChange={(e) => setMaskedIdentifier(e.target.value)}
+              />
+            </FieldGroup>
           </div>
-        </div>
-      )}
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E4E7EC]">
+            <Button variant="secondary" onClick={() => setEditAccount(null)}>Cancel</Button>
+            <Button type="submit" disabled={actionLoading}>
+              {actionLoading ? 'Saving...' : 'Update Account'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Reconcile Modal */}
-      {reconcileAccount && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="bg-navy-light border border-gray-700 rounded-2xl p-6 shadow-2xl w-full max-w-md">
-            <h3 className="text-white font-semibold text-lg">Reconcile Imported Account</h3>
-            <p className="text-gray-400 text-xs mt-1">
-              Choose how to reconcile transactions from &quot;{reconcileAccount.name}&quot;.
-            </p>
+      <Modal
+        open={Boolean(reconcileAccount)}
+        onClose={() => setReconcileAccount(null)}
+        title="Reconcile Imported Account"
+        subtitle={reconcileAccount ? `Choose how to reconcile transactions from "${reconcileAccount.name}".` : ''}
+        maxWidth="max-w-md"
+      >
+        {reconcileAccount && (
+          <div className="space-y-4">
+            {actionError && <ErrorPanel message={actionError} />}
 
-            {actionError && (
-              <div className="bg-coral/10 border border-coral/30 rounded-xl p-3 text-coral text-xs mt-3">
-                {actionError}
-              </div>
-            )}
-
-            <div className="mt-4 flex rounded-xl bg-navy p-1 border border-gray-700 text-xs font-semibold">
+            <div className="flex rounded-lg bg-[#F6F8FA] p-1 border border-[#E4E7EC] text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setReconcileMode('inplace')}
-                className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                  reconcileMode === 'inplace' ? 'bg-mint text-navy' : 'text-gray-400 hover:text-white'
+                className={`flex-1 py-1.5 rounded-md transition-colors ${
+                  reconcileMode === 'inplace' ? 'bg-[#FFFFFF] text-[#172B26] shadow-xs font-semibold' : 'text-[#667085]'
                 }`}
               >
                 Verify In-Place
@@ -646,104 +567,61 @@ export default function Accounts() {
               <button
                 type="button"
                 onClick={() => setReconcileMode('merge')}
-                className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                  reconcileMode === 'merge' ? 'bg-mint text-navy' : 'text-gray-400 hover:text-white'
+                className={`flex-1 py-1.5 rounded-md transition-colors ${
+                  reconcileMode === 'merge' ? 'bg-[#FFFFFF] text-[#172B26] shadow-xs font-semibold' : 'text-[#667085]'
                 }`}
               >
                 Merge Into Verified Account
               </button>
             </div>
 
-            <form onSubmit={handleReconcile} className="mt-4 space-y-4">
+            <form onSubmit={handleReconcile} className="space-y-4">
               {reconcileMode === 'inplace' ? (
                 <>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">
-                      Real Bank Account Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={reconName}
-                      onChange={(e) => setReconName(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">Account Type</label>
-                    <select
-                      value={reconType}
-                      onChange={(e) => setReconType(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    >
+                  <FieldGroup label="Real Bank Account Name" htmlFor="rec-name" required>
+                    <Input id="rec-name" type="text" required value={reconName} onChange={(e) => setReconName(e.target.value)} />
+                  </FieldGroup>
+                  <FieldGroup label="Account Type" htmlFor="rec-type">
+                    <Select id="rec-type" value={reconType} onChange={(e) => setReconType(e.target.value)}>
                       {ACCOUNT_TYPES.filter((t) => t.value !== 'imported').map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
+                        <option key={t.value} value={t.value}>{t.label}</option>
                       ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 mb-1">
-                      Masked Identifier (e.g. 5678)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={10}
-                      value={reconMask}
-                      onChange={(e) => setReconMask(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
+                    </Select>
+                  </FieldGroup>
+                  <FieldGroup label="Masked Identifier (e.g. 5678)" htmlFor="rec-mask">
+                    <Input id="rec-mask" type="text" maxLength={10} value={reconMask} onChange={(e) => setReconMask(e.target.value)} />
+                  </FieldGroup>
                 </>
               ) : (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 mb-1">
-                    Select Target Verified Account *
-                  </label>
+                <FieldGroup label="Select Target Verified Account" htmlFor="rec-merge" required>
                   {verifiedAccounts.length === 0 ? (
-                    <p className="text-xs text-amber-300">
-                      No verified accounts available to merge into. Please use &quot;Verify In-Place&quot; instead.
+                    <p className="text-xs text-[#B45309]">
+                      No verified accounts available to merge into. Please use &ldquo;Verify In-Place&rdquo; instead.
                     </p>
                   ) : (
-                    <select
-                      value={mergeTargetId}
-                      onChange={(e) => setMergeTargetId(e.target.value)}
-                      className="w-full bg-navy border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    >
+                    <Select id="rec-merge" value={mergeTargetId} onChange={(e) => setMergeTargetId(e.target.value)}>
                       {verifiedAccounts.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.name} ({a.account_type})
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   )}
-                </div>
+                </FieldGroup>
               )}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-gray-800">
-                <button
-                  type="button"
-                  onClick={() => setReconcileAccount(null)}
-                  className="bg-navy border border-gray-700 hover:border-gray-600 text-gray-300 px-4 py-2 rounded-xl text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading || (reconcileMode === 'merge' && !mergeTargetId)}
-                  className="bg-mint hover:bg-mint-dark text-navy font-semibold px-4 py-2 rounded-xl text-sm transition-colors"
-                >
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E4E7EC]">
+                <Button variant="secondary" onClick={() => setReconcileAccount(null)}>Cancel</Button>
+                <Button type="submit" disabled={actionLoading || (reconcileMode === 'merge' && !mergeTargetId)}>
                   {actionLoading ? 'Reconciling...' : 'Confirm Reconciliation'}
-                </button>
+                </Button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
+      <ConfirmDialog
         open={Boolean(deleteAccountTarget)}
         title="Delete Account"
         message={
