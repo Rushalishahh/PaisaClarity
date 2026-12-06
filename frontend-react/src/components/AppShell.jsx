@@ -186,7 +186,7 @@ export default function AppShell({ children, fullHeight = false }) {
         )}
 
         {/* Independently scrollable grouped navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main navigation">
+        <nav className="flex-1 overflow-y-auto hide-scrollbar px-3 py-4 space-y-5" aria-label="Main navigation">
           {NAV_GROUPS.map((group) => (
             <div key={group.title}>
               {!collapsed ? (
@@ -325,7 +325,7 @@ export default function AppShell({ children, fullHeight = false }) {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Mobile navigation">
+            <nav className="flex-1 overflow-y-auto hide-scrollbar px-3 py-4 space-y-5" aria-label="Mobile navigation">
               {NAV_GROUPS.map((group) => (
                 <div key={group.title}>
                   <div className="px-2.5 mb-1.5 text-[10px] font-semibold tracking-wider text-[#98A2B3] uppercase">
