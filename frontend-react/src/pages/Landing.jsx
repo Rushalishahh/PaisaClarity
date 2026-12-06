@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import AuthModal from '../components/auth/AuthModal'
+import { getPostAuthDestination } from '../components/auth/authHelpers'
 import BrandMark from '../components/BrandMark'
 
 function getInitials(user) {
@@ -150,6 +151,8 @@ function BrowserFrame({ urlLabel, badgeText, children }) {
 }
 
 function Landing() {
+  const navigate = useNavigate()
+  const location = useLocation()
   const [user, setUser] = useState(null)
   const [authModal, setAuthModal] = useState({ open: false, mode: 'login' })
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -204,6 +207,7 @@ function Landing() {
     setUser(authenticatedUser)
     setAuthModal((prev) => ({ ...prev, open: false }))
     setUserMenuOpen(false)
+    navigate(getPostAuthDestination(location.state), { replace: true })
   }
 
   function handleLogout() {

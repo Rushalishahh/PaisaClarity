@@ -2,6 +2,8 @@
  * Shared authentication validation and safe post-login redirect helpers.
  */
 
+export const DEFAULT_POST_AUTH_ROUTE = '/dashboard'
+
 export function getSafeReturnPath(state) {
   const rawFrom = state?.from
   if (!rawFrom) return null
@@ -19,10 +21,14 @@ export function getSafeReturnPath(state) {
     return null
   }
   const pathnameOnly = candidate.split('?')[0].split('#')[0]
-  if (pathnameOnly === '/login' || pathnameOnly === '/signup') {
+  if (pathnameOnly === '/' || pathnameOnly === '/login' || pathnameOnly === '/signup') {
     return null
   }
   return candidate
+}
+
+export function getPostAuthDestination(state, fallback = DEFAULT_POST_AUTH_ROUTE) {
+  return getSafeReturnPath(state) || fallback
 }
 
 export function validateAuthFields(mode, { fullName = '', email = '', password = '' }) {

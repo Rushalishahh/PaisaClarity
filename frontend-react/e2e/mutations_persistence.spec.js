@@ -20,7 +20,7 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
       password: 'StrongPassword@2026!',
     };
 
-    // 1. Landing Page Auth Modals, Password Toggle, Inline Validation & Authenticated State
+    // 1. Landing Page Signup Modal redirects directly to empty /dashboard
     await page.goto('/');
     await expect(page.locator('header nav a:has-text("Pricing")')).toHaveCount(0);
     await page.click('header button:has-text("Sign Up")');
@@ -29,12 +29,12 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     await page.fill('#signup-email', user.email);
     await page.fill('#signup-password', user.password);
     await page.click('button[type="submit"]:has-text("Create Account")');
-    await page.waitForSelector('header a:has-text("Open Dashboard")', { timeout: 15000 });
-    expect(new URL(page.url()).pathname).toBe('/');
+    await page.waitForURL(/.*\/dashboard/, { timeout: 15000 });
+    await expect(page.locator('text=0 transactions')).toBeVisible({ timeout: 10000 });
 
-    // 2. Log out on Landing, test invalid password inline error & visibility toggle, then Protected Route return
-    await page.click('header button[aria-haspopup="menu"]');
-    await page.click('button[role="menuitem"]:has-text("Log out")');
+    // 2. Logout returns to public Landing (/), invalid password stays on modal, valid Login goes directly to /dashboard
+    await page.click('button:has-text("Log out")');
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
     await page.waitForSelector('header button:has-text("Log In")', { timeout: 10000 });
 
     await page.click('header button:has-text("Log In")');
@@ -44,13 +44,20 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
     await expect(page.locator('#login-password')).toHaveAttribute('type', 'text');
     await page.click('button[type="submit"]:has-text("Sign In")');
     await expect(page.locator('text=Incorrect email or password')).toBeVisible({ timeout: 8000 });
+    expect(new URL(page.url()).pathname).toBe('/');
 
     await page.fill('#login-password', user.password);
     await page.click('button[type="submit"]:has-text("Sign In")');
+    await page.waitForURL(/.*\/dashboard/, { timeout: 10000 });
+    await page.reload();
+    await expect(page.locator('h1:has-text("Dashboard")')).toBeVisible({ timeout: 10000 });
+
+    // Authenticated user can still manually visit public Landing without forced redirect
+    await page.goto('/');
     await page.waitForSelector('header a:has-text("Open Dashboard")', { timeout: 10000 });
     expect(new URL(page.url()).pathname).toBe('/');
 
-    // Protected route redirect + return flow (/budgets -> /login -> /budgets), then back to /dashboard
+    // Protected route redirect + safe return flow (/budgets -> /login -> /budgets), then back to /dashboard
     await page.evaluate(() => localStorage.clear());
     await page.goto('/budgets');
     await page.waitForURL(/.*login/, { timeout: 10000 });
@@ -268,7 +275,8 @@ test.describe('Phase 14A: Financial Mutations, Uploads & Refresh Persistence', (
 
     await page.goto('/dashboard');
     await page.click('button:has-text("Log out")');
-    await page.waitForURL(/.*login/, { timeout: 10000 });
+    await page.waitForURL((url) => url.pathname === '/', { timeout: 10000 });
+    await expect(page.locator('header button:has-text("Log In")')).toBeVisible({ timeout: 5000 });
 
     expect(pageErrors).toEqual([]);
   });

@@ -52,16 +52,16 @@ All files below contain **100% synthetic transactions**:
   2. Inspect minimal navigation (`Home`, `Features`, `How It Works`, `About` — no Pricing link), two-tone Fraunces hero typography, and live workspace preview screenshots.
   3. Click **Sign Up** or **Get Started** to open the registration modal (or visit `/signup`). Test inline validation (`bad-email`, all-digit password `12345678`, `< 8` characters), password visibility eye toggle, and switching between **Sign In** and **Create Account**.
   4. Register with Name: `Priya Nair`, Email: `priya.test@paisaclarity.demo`, Password: `StrongPass@2026!`.
-- **Expected result**: Account is created (`200 OK`), JWT saved in `localStorage`, and ordinary signup transitions cleanly to the **Authenticated Landing Page** (`/`) showing **Open Dashboard** and the user profile menu (`Log out`). Clicking **Open Dashboard** navigates to `/dashboard` showing `0 transactions` and the empty-state upload prompt (zero auto-seeded demo data).
+- **Expected result**: Account is created (`200 OK`), JWT saved in `localStorage`, and successful registration automatically redirects straight to `/dashboard` showing `0 transactions` and the empty-state onboarding uploader (zero auto-seeded demo data). Users who manually visit `/` later continue to see **Open Dashboard** and the profile menu.
 - **Edge cases**: Submitting a duplicate email returns HTTP `400/409`; passwords exceeding 72 UTF-8 bytes are rejected with HTTP `422`.
 
 #### 2. Login, Protected-Route Return & Invalid Credentials (`/login`)
 - **How to test**:
-  1. Log out via the sidebar **Log out** button or Landing user menu **Log out** (on compact desktop heights such as `650px`, the sidebar scrolls vertically so **Log out** stays accessible).
+  1. Log out via the sidebar **Log out** button or Landing user menu **Log out** (on compact desktop heights such as `650px`, the sidebar scrolls vertically so **Log out** stays accessible) -> verify **Log out** from workspace returns directly to the public landing page (`/`).
   2. Navigate directly to a protected route such as `http://localhost:5173/budgets` while logged out -> verify redirect to `/login`.
   3. Enter `aarav.sharma@paisaclarity.demo` and wrong password `WrongPassword!123`, click **Sign In**.
   4. Then sign in with valid credentials `aarav.sharma@paisaclarity.demo` / `DemoUser@2026!`.
-- **Expected result**: Invalid login (`POST /auth/login -> 401`) keeps `/login` without reloading and displays an inline `"Incorrect email or password"` error banner. Valid login from a protected redirect returns directly to `/budgets`, whereas ordinary login from Landing modal or standalone `/login` returns to the Authenticated Landing Page (`/`).
+- **Expected result**: Invalid login (`POST /auth/login -> 401`) keeps the user on the modal or `/login` without reloading and displays an inline `"Incorrect email or password"` error banner. Valid login from a protected redirect returns directly to `/budgets`, whereas ordinary login from the Landing modal or standalone `/login` redirects automatically to `/dashboard`.
 
 #### 3. Session Expiry (`401` Redirect)
 - **How to test**: Log in, open DevTools -> Application -> Local Storage -> replace `token` with `invalid.jwt.token`, then click **Latest only** on `/dashboard` or navigate to `/accounts`.

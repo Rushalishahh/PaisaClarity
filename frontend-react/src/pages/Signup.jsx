@@ -1,19 +1,14 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import AuthForm from '../components/auth/AuthForm'
-import { getSafeReturnPath } from '../components/auth/authHelpers'
+import { getPostAuthDestination } from '../components/auth/authHelpers'
 
 function Signup() {
   const navigate = useNavigate()
   const location = useLocation()
-  const returnPath = getSafeReturnPath(location.state)
 
   function handleSuccess() {
-    if (returnPath) {
-      navigate(returnPath, { replace: true })
-    } else {
-      navigate('/', { replace: true })
-    }
+    navigate(getPostAuthDestination(location.state), { replace: true })
   }
 
   return (

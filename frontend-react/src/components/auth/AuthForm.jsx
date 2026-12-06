@@ -72,6 +72,10 @@ export default function AuthForm({
         : { email: email.trim(), password }
 
       const data = await api(endpoint, { method: 'POST', body: payload })
+      if (!data?.access_token) {
+        setApiError(isSignup ? 'Signup did not establish an active session. Please sign in.' : 'Authentication failed. Please try again.')
+        return
+      }
       localStorage.setItem('token', data.access_token)
 
       let user = null

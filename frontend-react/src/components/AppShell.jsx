@@ -136,7 +136,7 @@ export default function AppShell({ children, fullHeight = false }) {
 
   function handleLogout() {
     localStorage.removeItem('token')
-    navigate('/login')
+    navigate('/', { replace: true })
   }
 
   const displayName = user?.full_name?.trim() || user?.email || ''

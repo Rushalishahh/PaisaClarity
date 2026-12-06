@@ -23,7 +23,7 @@
 | Feature Domain | Frontend UI | Backend Endpoints | Core Logic / Models | Automated & Live Verification | Limitations / Notes |
 |---|---|---|---|---|---|
 | **Public Landing & Branding** | `Landing.jsx`, `BrandMark.jsx`, `public/favicon.svg` | Static + `/auth/me` session probe | `config.js` (`APP_NAME = "PaisaClarity"`), Tailwind tokens | Verified visual match, `200` on dev/prod `/favicon.svg`, `16×16` & `32×32` clarity, zero Pricing link | Custom editorial layout with real demo preview captures |
-| **Auth Modals & Pages** | `AuthModal.jsx`, `AuthForm.jsx`, `Login.jsx`, `Signup.jsx`, `ProtectedRoute.jsx` | `/auth/signup`, `/auth/login`, `/auth/me` | `auth_routes.py`, `auth_utils.py` (`bcrypt`), `jwt_utils.py`, `authHelpers.js` | Unit (`authHelpers.test.js`), pytest, Playwright live flows (Landing transition + protected return + open-redirect block) | Single-step email/password JWT flow (no OAuth/reset email service) |
+| **Auth Modals & Pages** | `AuthModal.jsx`, `AuthForm.jsx`, `Login.jsx`, `Signup.jsx`, `ProtectedRoute.jsx` | `/auth/signup`, `/auth/login`, `/auth/me` | `auth_routes.py`, `auth_utils.py` (`bcrypt`), `jwt_utils.py`, `authHelpers.js` | Unit (`authHelpers.test.js`), pytest, Playwright live flows (direct `/dashboard` redirect + protected return + logout to `/` + open-redirect block) | Single-step email/password JWT flow (no OAuth/reset email service) |
 | **Bank Statement Upload** | `UploadStatement.jsx`, `Dashboard.jsx` | `POST /upload-statement/preview`, `POST /upload-statement` | `ingest/` (`__init__.py`, `csv_reader`, `excel_reader`, `pdf_reader`, `column_mapper`, `normalizer`), `backfill.py` | All 15 format/security cases verified in Chromium & API (`test_ingest.py`, `test_phase12_upload_security.py`) | Scanned PDFs reject safely (`scanned_pdf` without OCR); uploaded files default to `Imported Statements` placeholder unless reconciled |
 | **Dashboard Overview** | `Dashboard.jsx` | `/insights?scope=all\|latest`, `/accounts`, `/investments/summary`, `/budgets/current`, `/goals`, `/analytics/cash-flow`, `/alerts`, `/recurring`, `/transactions` | `main.py`, `insights.py`, `forecasting.py` | Verified populated + empty states, `All statements` vs `Latest only` toggle, net worth vs liability separation | None |
 | **Transactions & Transfers** | `Transactions.jsx` | `/transactions` (`GET`, `POST`, `PUT`, `PATCH /category`, `DELETE`), `/transactions/transfer` | `transaction_routes.py`, `transactions.py`, `categorizer.py`, `Transaction`, `CategorizationRule` | Full CRUD, search debounce, filters, sorting, pagination, rule learning, paired transfer create/delete verified | Overlapping entries flagged (`import_metadata.is_overlap`), excluded from spend & balances |
@@ -113,7 +113,7 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
   - Verified zero horizontal overflow and zero dark-legacy classes across **all 13 routes × 5 viewports (`1440×900`, `1024×768`, `768×1024`, `390×844`, `1440×650` = 65 route/viewport checks)** plus sidebar scrollability at `1440×650`.
   - Contrast verified mathematically: Landing forest `#103B2B` on `#F8F7F3` (`11.64:1`), Landing sage display H1 `#698376` (`3.83:1` AA Large >= 3.0), Landing body `#52655D` (`5.80:1`), Workspace ink `#172B26` on `#FFFFFF` (`14.89:1`), Workspace muted `#667085` (`4.97:1`), Primary button white on `#047857` (`5.48:1`). Focus trap, Escape restore, reduced-motion, and button labels passed automated Playwright checks; manual screen-reader (NVDA/VoiceOver) walk-through was not run.
 - **Performance (Production Vite Build)**:
-  - Landing (`vite preview`): `domContentLoaded 322ms`, `loadEvent 322ms`, `FCP 604ms`, `20` requests; preview images `123–143 KB`; `index.css 49.32 kB` (`9.54 kB` gzip), `index.js 273.24 kB` (`58.37 kB` gzip), `vendor.js 221.34 kB` (`71.19 kB` gzip), `charts.js 379.40 kB` (`108.97 kB` gzip). Dashboard loaded in `domContentLoaded 134ms`, `FCP 348ms`.
+  - Landing (`vite preview`): `domContentLoaded 322ms`, `loadEvent 322ms`, `FCP 604ms`, `20` requests; preview images `123–143 KB`; `index.css 49.32 kB` (`9.54 kB` gzip), `index.js 273.49 kB` (`58.46 kB` gzip), `vendor.js 221.34 kB` (`71.19 kB` gzip), `charts.js 379.40 kB` (`108.97 kB` gzip). Dashboard loaded in `domContentLoaded 134ms`, `FCP 348ms`.
 
 ---
 
@@ -121,7 +121,8 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 - **Backend Pytest + Coverage**: `175 passed, 0 failed` (`83%` statement coverage across `7,960` statements; 51 SQLite/library deprecation warnings).
 - **PostgreSQL 18.6 Integration**: `10 / 10 passed` (`0` schema drift).
-- **Frontend Unit & API Client Tests (`node --test tests/*.test.js`)**: `16 / 16 passed` (`8` API client tests + `8` formatting/analytics/auth-helper tests).
+- **Frontend Unit & API Client Tests (`node --test tests/*.test.js`)**: `17 / 17 passed` (`8` API client tests + `9` formatting/analytics/auth-helper tests).
 - **ESLint**: `0 errors, 0 warnings`.
-- **Vite Production Build**: Succeeded in `1.70s` (`dist/favicon.svg` emitted).
-- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `9.4s`, `mutations_persistence.spec.js` `45.8s`, `0` uncaught `pageerror`s).
+- **Vite Production Build**: Succeeded in `1.75s` (`dist/favicon.svg` emitted).
+- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `14.8s`, `mutations_persistence.spec.js` `1.1m`, `0` uncaught `pageerror`s).
+

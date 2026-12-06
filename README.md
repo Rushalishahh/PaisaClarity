@@ -4,7 +4,7 @@
 [![Backend Coverage](https://img.shields.io/badge/coverage-83%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
 [![Browser E2E](https://img.shields.io/badge/playwright-2%20suites%20passed-success.svg)](docs/final-product-verification.md)
-[![Frontend Unit Tests](https://img.shields.io/badge/frontend%20tests-16%20passed-brightgreen.svg)](docs/final-product-verification.md)
+[![Frontend Unit Tests](https://img.shields.io/badge/frontend%20tests-17%20passed-brightgreen.svg)](docs/final-product-verification.md)
 [![Frontend Quality](https://img.shields.io/badge/eslint-0%20errors-brightgreen.svg)](docs/final-product-verification.md)
 [![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/react-19-cyan.svg)](https://react.dev/)
@@ -129,7 +129,7 @@ Test Suite                               Scope / Engine                 Result
 Backend Pytest Suite                     175 unit & feature tests       175 / 175 PASSED (83% coverage)
 PostgreSQL Integration Tests             PostgreSQL 18.6 disposable     10 / 10 PASSED (0 drift)
 Playwright Browser E2E Suite             Chromium Headless (full UI)    2 / 2 suites PASSED (0 page errors)
-Frontend Unit & API Client Tests         Node test runner               16 / 16 PASSED
+Frontend Unit & API Client Tests         Node test runner               17 / 17 PASSED
 Frontend Code Quality                    ESLint                         0 errors, 0 warnings
 Frontend Production Build                Vite 8 / Rolldown              PASSED (dist/favicon.svg emitted)
 Alembic Migration Consistency            Clean & Populated Upgrade      PASSED (diff = 0)
