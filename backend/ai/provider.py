@@ -9,8 +9,43 @@ from dataclasses import dataclass, field
 import json
 import os
 import re
+import time
 from typing import Any, Dict, List, Optional
 import httpx
+
+
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _post_json_with_retry(
+    url: str,
+    payload: Dict[str, Any],
+    headers: Dict[str, str],
+    provider_label: str,
+    attempts: int = 3,
+    timeout: float = 30.0,
+) -> Dict[str, Any]:
+    """Post JSON to an upstream LLM endpoint, retrying only transient errors."""
+    for attempt in range(attempts):
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                resp = client.post(url, json=payload, headers=headers)
+                resp.raise_for_status()
+                return resp.json()
+        except httpx.HTTPStatusError as exc:
+            status_code = exc.response.status_code if exc.response is not None else 0
+            if status_code not in _RETRYABLE_STATUS_CODES or attempt == attempts - 1:
+                raise RuntimeError(
+                    f"{provider_label} API request failed after {attempt + 1} attempts: {str(exc)}"
+                ) from exc
+            time.sleep(1.5 * (attempt + 1))
+        except Exception as exc:
+            if attempt == attempts - 1:
+                raise RuntimeError(
+                    f"{provider_label} API request failed after {attempt + 1} attempts: {str(exc)}"
+                ) from exc
+            time.sleep(1.5 * (attempt + 1))
+    raise RuntimeError(f"{provider_label} API request failed unexpectedly.")
 
 
 @dataclass
@@ -284,7 +319,7 @@ class GeminiProvider(BaseLLMProvider):
 
     def __init__(self, api_key: str, model_name: Optional[str] = None):
         self.api_key = api_key
-        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
         self.base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent"
 
     def generate_chat_turn(
@@ -293,26 +328,53 @@ class GeminiProvider(BaseLLMProvider):
         tools_schema: List[Dict[str, Any]],
         system_prompt: str,
     ) -> AIProviderResponse:
-        contents = []
+        contents: List[Dict[str, Any]] = []
+        pending_tool_parts: List[Dict[str, Any]] = []
+
+        def _flush_pending_tools() -> None:
+            if pending_tool_parts:
+                contents.append({"role": "user", "parts": list(pending_tool_parts)})
+                pending_tool_parts.clear()
+
         for m in messages:
             role = m.get("role", "user")
             content = m.get("content") or ""
             if role == "tool":
-                # Gemini tool response representation
+                # Group consecutive tool results into a single user functionResponse turn
                 tool_name = m.get("name", "tool")
                 try:
                     res_obj = json.loads(content) if isinstance(content, str) else content
                 except Exception:
                     res_obj = {"result": str(content)}
-                contents.append({
-                    "role": "user",
-                    "parts": [{"functionResponse": {"name": tool_name, "response": {"name": tool_name, "content": res_obj}}}],
-                })
-            elif role == "assistant":
-                # Check if it was a tool call message or plain text
-                contents.append({"role": "model", "parts": [{"text": str(content)}]})
+                if not isinstance(res_obj, dict):
+                    res_obj = {"result": res_obj}
+                pending_tool_parts.append(
+                    {"functionResponse": {"name": tool_name, "response": res_obj}}
+                )
+                continue
+
+            _flush_pending_tools()
+
+            if role == "assistant":
+                if isinstance(m.get("gemini_parts"), list) and m["gemini_parts"]:
+                    contents.append({"role": "model", "parts": m["gemini_parts"]})
+                elif isinstance(m.get("tool_calls"), list) and m["tool_calls"]:
+                    fc_parts = [
+                        {
+                            "functionCall": {
+                                "name": tc.get("name", "tool"),
+                                "args": tc.get("arguments") or {},
+                            }
+                        }
+                        for tc in m["tool_calls"]
+                    ]
+                    contents.append({"role": "model", "parts": fc_parts})
+                else:
+                    contents.append({"role": "model", "parts": [{"text": str(content)}]})
             else:
                 contents.append({"role": "user", "parts": [{"text": str(content)}]})
+
+        _flush_pending_tools()
 
         # Format Gemini tool declarations
         function_declarations = []
@@ -335,24 +397,12 @@ class GeminiProvider(BaseLLMProvider):
             "x-goog-api-key": self.api_key,
         }
 
-        # Safe request with retry on transient network errors
-        attempts = 2
-        last_exc = None
-        for attempt in range(attempts):
-            try:
-                with httpx.Client(timeout=15.0) as client:
-                    resp = client.post(
-                        self.base_url,
-                        json=payload,
-                        headers=headers,
-                    )
-                    resp.raise_for_status()
-                    res_json = resp.json()
-                    break
-            except Exception as exc:
-                last_exc = exc
-                if attempt == attempts - 1:
-                    raise RuntimeError(f"Gemini API request failed after {attempts} attempts: {str(exc)}") from exc
+        res_json = _post_json_with_retry(
+            self.base_url,
+            payload=payload,
+            headers=headers,
+            provider_label="Gemini",
+        )
 
         candidates = res_json.get("candidates", [])
         if not candidates:
@@ -363,14 +413,16 @@ class GeminiProvider(BaseLLMProvider):
         text_parts = []
         tool_calls = []
 
-        for p in parts:
+        for idx, p in enumerate(parts):
+            if p.get("thought"):
+                continue
             if "text" in p:
                 text_parts.append(p["text"])
             if "functionCall" in p:
                 fc = p["functionCall"]
                 tool_calls.append(
                     ToolCall(
-                        call_id=f"call_{fc.get('name')}",
+                        call_id=fc.get("id") or f"call_{idx}_{fc.get('name')}",
                         name=fc.get("name"),
                         arguments=fc.get("args", {}),
                     )
@@ -407,6 +459,22 @@ class OpenAICompatibleProvider(BaseLLMProvider):
                     "tool_call_id": m.get("tool_call_id") or f"call_{m.get('name', 'tool')}",
                     "content": str(m.get("content", "")),
                 })
+            elif role == "assistant" and isinstance(m.get("tool_calls"), list) and m["tool_calls"]:
+                formatted_msgs.append({
+                    "role": "assistant",
+                    "content": m.get("content") or None,
+                    "tool_calls": [
+                        {
+                            "id": tc.get("id") or f"call_{tc.get('name', 'tool')}",
+                            "type": "function",
+                            "function": {
+                                "name": tc.get("name", ""),
+                                "arguments": json.dumps(tc.get("arguments") or {}),
+                            },
+                        }
+                        for tc in m["tool_calls"]
+                    ],
+                })
             else:
                 formatted_msgs.append({
                     "role": role,
@@ -425,23 +493,12 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             "Content-Type": "application/json",
         }
 
-        attempts = 2
-        last_exc = None
-        for attempt in range(attempts):
-            try:
-                with httpx.Client(timeout=15.0) as client:
-                    resp = client.post(
-                        f"{self.base_url}/chat/completions",
-                        json=payload,
-                        headers=headers,
-                    )
-                    resp.raise_for_status()
-                    res_json = resp.json()
-                    break
-            except Exception as exc:
-                last_exc = exc
-                if attempt == attempts - 1:
-                    raise RuntimeError(f"OpenAI API request failed after {attempts} attempts: {str(exc)}") from exc
+        res_json = _post_json_with_retry(
+            f"{self.base_url}/chat/completions",
+            payload=payload,
+            headers=headers,
+            provider_label="OpenAI",
+        )
 
         choice = res_json.get("choices", [{}])[0].get("message", {})
         content = choice.get("content")

@@ -36,7 +36,7 @@
 | **Investments & Reality Check** | `Investments.jsx` | `/investments`, `/investments/summary`, `/investments/affordability`, `/investments/{id}/reality-check` | `main.py`, `market_data.py`, `reality_check.py`, `xirr.py`, `Investment` | Verified portfolio valuation, LIC policy XIRR benchmark, offline cost-basis fallback (`TCS.NS`) | Live MF NAVs depend on external `api.mfapi.in`; direct NSE equity quotes not fetched |
 | **Reports & Exports** | `Reports.jsx` | `/reports/summary`, `/reports/export/csv`, `/reports/export/pdf` | `reporting_routes.py`, `apiDownload` in `api.js` | Date presets, local-date boundaries, CSV `=CMD()` apostrophe neutralization, real PDF text inspection via `pdfplumber` | None |
 | **Import History** | `History.jsx` | `GET /statements`, `GET /statements/{id}` | `main.py`, `Statement` | Listing, per-statement breakdown, ownership scoping (`404` on foreign ID) verified | Individual statement hard-delete is omitted intentionally to preserve ledger auditability |
-| **AI Financial Copilot** | `AiCopilot.jsx`, `CopilotVisuals.jsx` | `POST /ai/chat`, `/ai/conversations` (`GET`, `DELETE`) | `ai/orchestrator.py`, `ai/tools.py` (12 tools), `ai/guardrails.py`, `ai/provider.py` | All 12 tools, structured UI cards, prompt-injection refusal, depth cap (`5`), provider failure fallback, `429` throttling, `is_mock` disclosure | External `Gemini` / `OpenAI` APIs are unverified offline; ran via `MockLLMProvider` |
+| **AI Financial Copilot** | `AiCopilot.jsx`, `CopilotVisuals.jsx` | `POST /ai/chat`, `/ai/conversations` (`GET`, `DELETE`) | `ai/orchestrator.py`, `ai/tools.py` (12 tools), `ai/guardrails.py`, `ai/provider.py` | All 12 tools, live `GeminiProvider` (`gemini-3.5-flash`) multi-turn parallel tool execution on demo PostgreSQL, mocked `OpenAICompatibleProvider`, prompt-injection blocking, depth cap (`5`), `429` throttling, `is_mock` disclosure | Live external `OpenAI` REST calls unverified without key |
 
 ### Partially Implemented / Backend-Only / Optional Future Work
 - **Backend-only endpoint**: `GET /budgets/performance/comparison` (`budget_routes.py`) computes multi-month budget comparison cleanly on the backend (`test_phase7_budgets_goals.py` coverage), with no separate comparison chart view currently mounted in `Budgets.jsx`.
@@ -104,11 +104,11 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 ## 6. AI Copilot, PostgreSQL, Security, Accessibility & Performance Summary (Tasks 6–12)
 
-- **AI Copilot (`12` read-only tools verified)**: `get_spending_summary`, `get_category_breakdown`, `compare_spending_periods`, `get_monthly_cashflow`, `get_account_summary`, `get_budget_status`, `get_savings_goals`, `get_recurring_payments`, `get_financial_alerts`, `get_investment_summary`, `get_spending_forecast`, `calculate_savings_projection`. Tested adversarial `user_id` stripping, invalid dates, unknown tool handling, prompt-injection blocking, `MAX_TOOL_DEPTH=5`, exception-safe fallback (zero secret leakage), `429` rate limit enforcement, and `is_mock=true` labeling (`MockLLMProvider`). **Live Gemini/OpenAI APIs were NOT tested offline.**
+- **AI Copilot (`12` read-only tools verified)**: `get_spending_summary`, `get_category_breakdown`, `compare_spending_periods`, `get_monthly_cashflow`, `get_account_summary`, `get_budget_status`, `get_savings_goals`, `get_recurring_payments`, `get_financial_alerts`, `get_investment_summary`, `get_spending_forecast`, `calculate_savings_projection`. Tested adversarial `user_id` stripping, invalid dates, unknown tool handling, prompt-injection blocking, `MAX_TOOL_DEPTH=5`, exception-safe fallback (zero secret leakage), `429` rate limit enforcement, `is_mock=true` labeling (`MockLLMProvider`), offline mocked parallel tool round-trip (`GeminiProvider` + `OpenAICompatibleProvider`), and **live Google Gemini (`gemini-3.5-flash`) multi-turn parallel tool execution against local isolated PostgreSQL `18.6` (`is_mock=false`)**. Live external OpenAI APIs remain unverified without an OpenAI key.
 - **PostgreSQL 18.6 & Alembic (`test_postgresql_integration.py`)**: All `10/10` checks passed (`15` domain tables + `81` indexes, clean & populated upgrades, downgrade/re-upgrade, `0` schema drift, `Numeric(14,2)` precision, FK/unique constraints, atomic rollback).
 - **Security & Privacy**:
   - Fail-closed rate-limiter proxy header trust verified (`TRUST_PROXY_HEADERS=false`, empty `TRUSTED_PROXY_IPS` returns `False`), single-worker default preserved, CSV formula injection cells (`=CMD(...)`, `+SUM(...)`) escaped with leading `'`, ReportLab PDF content extracted and readable (`1,271` chars verified via `pdfplumber`), zero tracked `.env`/credentials/DB dumps in `git grep` (only `.env.example` placeholder matched).
-  - **`npm audit --omit=dev`**: Reported **6 advisories** (`1 moderate`: `postcss <=8.5.22`; `5 high`: `nanoid <3.3.18`, `react-router 6.0.0–7.18.4` / `react-router-dom 7.18.1`, `source-map-js 1.0.0–1.2.1`, `vite 8.0.0–8.1.5`). Per release policy, lockfiles were left intact; `postcss`/`vite`/`source-map-js` affect build/dev tooling and `react-router` SSR/RSC advisories do not trigger in this client-only SPA, with `npm audit fix` recommended in a dedicated dependency maintenance window.
+  - **`npm audit` / `npm audit --omit=dev`**: Re-remediated via semver-compatible `npm audit fix` (December 13, 2026), resolving all 14 advisories (5 moderate, 8 high, 1 critical across `vite`, `react-router`, `postcss`, `nanoid`, `source-map-js`, `cross-spawn`, `eslint`, `minimatch`, `zod`, `browserslist`, `brace-expansion`, `baseline-browser-mapping`) to **`0` vulnerabilities**.
 - **Responsiveness & Accessibility**:
   - Verified zero horizontal overflow and zero dark-legacy classes across **all 13 routes × 5 viewports (`1440×900`, `1024×768`, `768×1024`, `390×844`, `1440×650` = 65 route/viewport checks)** plus sidebar scrollability at `1440×650`.
   - Contrast verified mathematically: Landing forest `#103B2B` on `#F8F7F3` (`11.64:1`), Landing sage display H1 `#698376` (`3.83:1` AA Large >= 3.0), Landing body `#52655D` (`5.80:1`), Workspace ink `#172B26` on `#FFFFFF` (`14.89:1`), Workspace muted `#667085` (`4.97:1`), Primary button white on `#047857` (`5.48:1`). Focus trap, Escape restore, reduced-motion, and button labels passed automated Playwright checks; manual screen-reader (NVDA/VoiceOver) walk-through was not run.
@@ -117,12 +117,13 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 ---
 
-## 7. Automated Test Results (Task 13 Final Run)
+## 7. Automated Test Results (Task 13 & Post-Verification Updates)
 
-- **Backend Pytest + Coverage**: `175 passed, 0 failed` (`83%` statement coverage across `7,960` statements; 51 SQLite/library deprecation warnings).
+- **Backend Pytest + Coverage**: `177 passed, 0 failed` (`84%` statement coverage across `8,057` statements; 51 SQLite/library deprecation warnings; re-run after Gemini multi-tool & retry updates).
 - **PostgreSQL 18.6 Integration**: `10 / 10 passed` (`0` schema drift).
 - **Frontend Unit & API Client Tests (`node --test tests/*.test.js`)**: `17 / 17 passed` (`8` API client tests + `9` formatting/analytics/auth-helper tests).
 - **ESLint**: `0 errors, 0 warnings`.
-- **Vite Production Build**: Succeeded in `1.75s` (`dist/favicon.svg` emitted).
-- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `14.8s`, `mutations_persistence.spec.js` `1.1m`, `0` uncaught `pageerror`s).
+- **Frontend Dependency Audit (`npm audit` & `npm audit --omit=dev`)**: `0 vulnerabilities` after `npm audit fix`.
+- **Vite Production Build**: Succeeded in `1.46s` with Vite `8.4.2` (`dist/favicon.svg` emitted).
+- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `10.2s`, `mutations_persistence.spec.js` `53.0s`, `0` uncaught `pageerror`s).
 

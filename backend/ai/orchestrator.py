@@ -107,6 +107,32 @@ def run_copilot_turn(
             )
 
         # Execute requested tools
+        assistant_tool_msg: Dict[str, Any] = {
+            "role": "assistant",
+            "content": res.content
+            or ", ".join(
+                f"[Called tool {tc.name} with {json.dumps(tc.arguments)}]"
+                for tc in res.tool_calls
+            ),
+            "tool_calls": [
+                {
+                    "id": tc.call_id,
+                    "name": tc.name,
+                    "arguments": tc.arguments,
+                }
+                for tc in res.tool_calls
+            ],
+        }
+        if res.raw_response:
+            raw_parts = (
+                res.raw_response.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts")
+            )
+            if isinstance(raw_parts, list) and raw_parts:
+                assistant_tool_msg["gemini_parts"] = raw_parts
+        messages.append(assistant_tool_msg)
+
         for tc in res.tool_calls:
             tool_res = execute_tool(
                 name=tc.name,
@@ -120,13 +146,9 @@ def run_copilot_turn(
                 "result": tool_res,
             })
 
-            # Append assistant's tool call and the execution result back into message thread
-            messages.append({
-                "role": "assistant",
-                "content": f"[Called tool {tc.name} with {json.dumps(tc.arguments)}]",
-            })
             messages.append({
                 "role": "tool",
+                "tool_call_id": tc.call_id,
                 "name": tc.name,
                 "content": json.dumps(tool_res),
             })

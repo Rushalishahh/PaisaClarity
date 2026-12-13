@@ -1,11 +1,12 @@
 # PaisaClarity — Privacy-First Personal Finance Assistant & AI Copilot
 
-[![Backend Tests](https://img.shields.io/badge/pytest-175%20passed-brightgreen.svg)](docs/final-product-verification.md)
-[![Backend Coverage](https://img.shields.io/badge/coverage-83%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
+[![Backend Tests](https://img.shields.io/badge/pytest-177%20passed-brightgreen.svg)](docs/final-product-verification.md)
+[![Backend Coverage](https://img.shields.io/badge/coverage-84%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
 [![Browser E2E](https://img.shields.io/badge/playwright-2%20suites%20passed-success.svg)](docs/final-product-verification.md)
 [![Frontend Unit Tests](https://img.shields.io/badge/frontend%20tests-17%20passed-brightgreen.svg)](docs/final-product-verification.md)
 [![Frontend Quality](https://img.shields.io/badge/eslint-0%20errors-brightgreen.svg)](docs/final-product-verification.md)
+[![npm audit](https://img.shields.io/badge/npm%20audit-0%20vulnerabilities-brightgreen.svg)](docs/final-product-verification.md)
 [![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/react-19-cyan.svg)](https://react.dev/)
 
@@ -18,7 +19,7 @@ Unlike traditional trackers that demand open banking credentials or store privat
 ## Deployment & Staging Status
 
 > [!NOTE]
-> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live production Render/Vercel deployment, live external AI provider API calls (`GEMINI_API_KEY` / `OPENAI_API_KEY`), upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
+> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, `npm audit` dependency remediation (`0` vulnerabilities), live Google Gemini REST API (`gemini-3.5-flash`) local tool-calling verification against isolated PostgreSQL `18.6`, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live OpenAI REST API verification, live production Render/Vercel deployment, upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
 
 ---
 
@@ -112,7 +113,7 @@ PaisaClarity models a complete personal finance ecosystem across **15 domain tab
 The PaisaClarity AI Copilot is built on deterministic tool-calling rather than unstructured text prompting:
 
 - **Server-Side Identity Binding**: When a user asks a question, the server binds `user_id = current_user.id`. The LLM has zero capability to choose, inspect, or override the target user.
-- **Strictly Typed Tool Calling**: 12 deterministic tools execute SQL queries via SQLAlchemy ORM (e.g., `get_spending_by_category`, `calculate_savings_rate`, `get_budget_status`, `forecast_monthly_spending`).
+- **Strictly Typed Tool Calling**: 12 deterministic tools execute SQL queries via SQLAlchemy ORM (e.g., `get_spending_summary`, `get_category_breakdown`, `get_budget_status`, `get_spending_forecast`).
 - **Mathematical Accuracy**: Calculations are executed with Python `Decimal` in backend services. The LLM only receives exact calculated numbers to summarize in natural language.
 - **Production Guard**: In production (`ENVIRONMENT=production`), the application strictly prohibits `MockLLMProvider` and refuses to start without a valid `GEMINI_API_KEY` or `OPENAI_API_KEY`.
 
@@ -126,18 +127,19 @@ PaisaClarity enforces a multi-tier testing strategy covering unit, integration, 
 ========================================================================================
 Test Suite                               Scope / Engine                 Result
 ========================================================================================
-Backend Pytest Suite                     175 unit & feature tests       175 / 175 PASSED (83% coverage)
+Backend Pytest Suite                     177 unit & feature tests       177 / 177 PASSED (84% coverage)
 PostgreSQL Integration Tests             PostgreSQL 18.6 disposable     10 / 10 PASSED (0 drift)
 Playwright Browser E2E Suite             Chromium Headless (full UI)    2 / 2 suites PASSED (0 page errors)
 Frontend Unit & API Client Tests         Node test runner               17 / 17 PASSED
 Frontend Code Quality                    ESLint                         0 errors, 0 warnings
+Frontend Dependency Audit                npm audit / --omit=dev         0 vulnerabilities
 Frontend Production Build                Vite 8 / Rolldown              PASSED (dist/favicon.svg emitted)
 Alembic Migration Consistency            Clean & Populated Upgrade      PASSED (diff = 0)
 Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`175 passed`, `83%` statement coverage across `7,960` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider`. Complete Checkpoint C verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and `npm audit` findings) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external AI provider APIs (`GeminiProvider` / `OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
+*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`177 passed`, `84%` statement coverage across `8,057` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider` / `gemini-3.5-flash`)** multi-turn parallel tool calling has been verified locally against the isolated PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and post-Checkpoint C `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
 
 ---
 
@@ -151,7 +153,7 @@ Git Secrets Inspection                   No tracked .env or credentials PASSED
 ### 1. Backend Setup
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/PaisaClarity.git
+git clone https://github.com/Rushalishahh/PaisaClarity.git
 cd PaisaClarity/backend
 
 # Create virtual environment
@@ -228,7 +230,11 @@ npx playwright test --workers=1
 | `DB_POOL_SIZE` | SQLAlchemy connection pool size | `10` |
 | `DB_MAX_OVERFLOW` | SQLAlchemy maximum overflow connections | `20` |
 | `DB_POOL_RECYCLE` | Stale connection recycling period (seconds) | `300` |
-| `GEMINI_API_KEY` | Google Gemini API key for AI Copilot | Optional in dev, required in prod (unless `OPENAI_API_KEY` set) |
+| `GEMINI_API_KEY` | Google Gemini API key for AI Copilot (store in gitignored `backend/.env`, never `.env.example`) | Optional in dev, required in prod (unless `OPENAI_API_KEY` set) |
+| `GEMINI_MODEL` | Google Gemini model ID for `GeminiProvider` | `gemini-3.5-flash` |
+| `OPENAI_API_KEY` | OpenAI-compatible API key for AI Copilot | Optional unless `GEMINI_API_KEY` unset |
+| `OPENAI_MODEL` | OpenAI model ID for `OpenAICompatibleProvider` | `gpt-4o-mini` |
+| `MOCK_AI` | Deterministic offline `MockLLMProvider` (`true` / `false`; prohibited in prod) | `false` |
 | `RATE_LIMIT_AI_CHAT` | Throttling limit for AI Copilot | `15/minute` |
 | `WEB_CONCURRENCY` | Uvicorn worker count (`1` required for in-memory SlowAPI) | `1` |
 | `TRUST_PROXY_HEADERS` | Opt-in forwarding header inspection (`false` default; not auto-enabled on Render) | `false` |

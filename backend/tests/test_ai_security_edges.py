@@ -150,3 +150,196 @@ def test_ai_chat_rate_limiting_enforced(client, db_session, monkeypatch):
     finally:
         limiter._storage.reset()
         limiter.enabled = prev_enabled
+
+
+def test_gemini_provider_parallel_tool_calls_and_thought_signature_roundtrip(db_session, monkeypatch):
+    from ai.provider import GeminiProvider
+    import ai.provider as provider_mod
+
+    user = User(email="gemini_multi@example.com", hashed_password=hash_password("ValidPass123!"))
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    captured_payloads = []
+
+    class _FakeResp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, json=None, headers=None):
+            captured_payloads.append({"url": url, "json": json})
+            if len(captured_payloads) == 1:
+                return _FakeResp(
+                    {
+                        "candidates": [
+                            {
+                                "content": {
+                                    "role": "model",
+                                    "parts": [
+                                        {"thought": True, "text": "internal thought"},
+                                        {
+                                            "functionCall": {
+                                                "id": "call_acc_1",
+                                                "name": "get_account_summary",
+                                                "args": {},
+                                            },
+                                            "thoughtSignature": "sig-abc-123",
+                                        },
+                                        {
+                                            "functionCall": {
+                                                "id": "call_bud_2",
+                                                "name": "get_budget_status",
+                                                "args": {},
+                                            }
+                                        },
+                                    ],
+                                }
+                            }
+                        ]
+                    }
+                )
+            return _FakeResp(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "role": "model",
+                                "parts": [{"text": "Verified ₹0.00 balance and budgets."}],
+                            }
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(provider_mod.httpx, "Client", _FakeClient)
+
+    prov = GeminiProvider(api_key="test-key")
+    assert prov.model_name == "gemini-3.5-flash"
+
+    res = run_copilot_turn(
+        user_prompt="Summarize my accounts and budgets",
+        db=db_session,
+        user=user,
+        provider=prov,
+    )
+    assert res.is_mock is False
+    assert [t["tool_name"] for t in res.tool_executions] == [
+        "get_account_summary",
+        "get_budget_status",
+    ]
+    assert "Verified ₹0.00 balance" in res.content
+    assert len(captured_payloads) == 2
+
+    second_contents = captured_payloads[1]["json"]["contents"]
+    assert [c["role"] for c in second_contents] == ["user", "model", "user"]
+    model_parts = second_contents[1]["parts"]
+    assert any(p.get("thoughtSignature") == "sig-abc-123" for p in model_parts)
+    tool_resp_parts = second_contents[2]["parts"]
+    assert len(tool_resp_parts) == 2
+    assert [p["functionResponse"]["name"] for p in tool_resp_parts] == [
+        "get_account_summary",
+        "get_budget_status",
+    ]
+
+
+def test_openai_provider_parallel_tool_calls_roundtrip(db_session, monkeypatch):
+    from ai.provider import OpenAICompatibleProvider
+    import ai.provider as provider_mod
+
+    user = User(email="openai_multi@example.com", hashed_password=hash_password("ValidPass123!"))
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    captured_payloads = []
+
+    class _FakeResp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, json=None, headers=None):
+            captured_payloads.append(json)
+            if len(captured_payloads) == 1:
+                return _FakeResp(
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": None,
+                                    "tool_calls": [
+                                        {
+                                            "id": "call_oa_1",
+                                            "type": "function",
+                                            "function": {
+                                                "name": "get_account_summary",
+                                                "arguments": "{}",
+                                            },
+                                        }
+                                    ],
+                                }
+                            }
+                        ]
+                    }
+                )
+            return _FakeResp(
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "Accounts summary complete.",
+                            }
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(provider_mod.httpx, "Client", _FakeClient)
+
+    prov = OpenAICompatibleProvider(api_key="test-key")
+    res = run_copilot_turn(
+        user_prompt="Check accounts",
+        db=db_session,
+        user=user,
+        provider=prov,
+    )
+    assert len(res.tool_executions) == 1
+    assert "Accounts summary complete." in res.content
+    second_msgs = captured_payloads[1]["messages"]
+    assert [m["role"] for m in second_msgs] == ["system", "user", "assistant", "tool"]
+    assert second_msgs[2]["tool_calls"][0]["id"] == "call_oa_1"
+    assert second_msgs[3]["tool_call_id"] == "call_oa_1"
