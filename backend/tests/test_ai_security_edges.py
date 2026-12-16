@@ -231,7 +231,7 @@ def test_gemini_provider_parallel_tool_calls_and_thought_signature_roundtrip(db_
     monkeypatch.setattr(provider_mod.httpx, "Client", _FakeClient)
 
     prov = GeminiProvider(api_key="test-key")
-    assert prov.model_name == "gemini-3.5-flash"
+    assert prov.model_name == "gemini-flash-lite-latest"
 
     res = run_copilot_turn(
         user_prompt="Summarize my accounts and budgets",

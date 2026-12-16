@@ -319,7 +319,7 @@ class GeminiProvider(BaseLLMProvider):
 
     def __init__(self, api_key: str, model_name: Optional[str] = None):
         self.api_key = api_key
-        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
         self.base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent"
 
     def generate_chat_turn(

@@ -19,7 +19,7 @@ Unlike traditional trackers that demand open banking credentials or store privat
 ## Deployment & Staging Status
 
 > [!NOTE]
-> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, `npm audit` dependency remediation (`0` vulnerabilities), live Google Gemini REST API (`gemini-3.5-flash`) local tool-calling verification against isolated PostgreSQL `18.6`, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live OpenAI REST API verification, live production Render/Vercel deployment, upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
+> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, `npm audit` dependency remediation (`0` vulnerabilities), live Google Gemini REST API (`gemini-flash-lite-latest` / `gemini-3.5-flash`) local tool-calling verification against isolated PostgreSQL `18.6`, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live OpenAI REST API verification, live production Render/Vercel deployment, upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
 
 ---
 
@@ -139,7 +139,7 @@ Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`177 passed`, `84%` statement coverage across `8,057` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider` / `gemini-3.5-flash`)** multi-turn parallel tool calling has been verified locally against the isolated PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and post-Checkpoint C `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
+*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`177 passed`, `84%` statement coverage across `8,057` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider`, defaulting to fast `gemini-flash-lite-latest`)** multi-turn parallel tool calling has been verified locally against the isolated PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and post-Checkpoint C `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
 
 ---
 
@@ -231,7 +231,7 @@ npx playwright test --workers=1
 | `DB_MAX_OVERFLOW` | SQLAlchemy maximum overflow connections | `20` |
 | `DB_POOL_RECYCLE` | Stale connection recycling period (seconds) | `300` |
 | `GEMINI_API_KEY` | Google Gemini API key for AI Copilot (store in gitignored `backend/.env`, never `.env.example`) | Optional in dev, required in prod (unless `OPENAI_API_KEY` set) |
-| `GEMINI_MODEL` | Google Gemini model ID for `GeminiProvider` | `gemini-3.5-flash` |
+| `GEMINI_MODEL` | Google Gemini model ID for `GeminiProvider` | `gemini-flash-lite-latest` |
 | `OPENAI_API_KEY` | OpenAI-compatible API key for AI Copilot | Optional unless `GEMINI_API_KEY` unset |
 | `OPENAI_MODEL` | OpenAI model ID for `OpenAICompatibleProvider` | `gpt-4o-mini` |
 | `MOCK_AI` | Deterministic offline `MockLLMProvider` (`true` / `false`; prohibited in prod) | `false` |
