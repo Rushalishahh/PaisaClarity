@@ -429,6 +429,22 @@ def get_savings_goals(
 # ---------------------------------------------------------------------------
 # Tool 8: Recurring Payments
 # ---------------------------------------------------------------------------
+RECURRING_STATUS_FILTERS: Dict[str, List[str]] = {
+    "confirmed": ["confirmed"],
+    "active": ["confirmed"],
+    "detected": ["detected"],
+    "review": ["detected"],
+    "pending_review": ["detected"],
+    "pending": ["detected"],
+    "inactive": ["inactive"],
+    "paused": ["inactive"],
+    "rejected": ["rejected"],
+    "cancelled": ["inactive", "rejected"],
+    "canceled": ["inactive", "rejected"],
+    "all": ["confirmed", "detected", "inactive", "rejected"],
+}
+
+
 def get_recurring_payments(
     db: Session,
     user: User,
@@ -436,27 +452,67 @@ def get_recurring_payments(
 ) -> Dict[str, Any]:
     """Get recurring subscriptions, upcoming bills, frequencies, and monthly commitment."""
     query = db.query(RecurringPayment).filter(RecurringPayment.user_id == user.id)
-    if status:
-        query = query.filter(RecurringPayment.status == status)
-    else:
-        query = query.filter(RecurringPayment.status.in_(["confirmed", "detected"]))
 
-    items = query.all()
+    applied_filter_key = "default"
+    if status is not None:
+        if not isinstance(status, str):
+            return {
+                "error": (
+                    f"Unsupported recurring payment status '{status}'. "
+                    "Accepted values: confirmed (or active), detected (or review), "
+                    "inactive (or paused), rejected, cancelled, or all."
+                )
+            }
+        normalized_status = status.strip().lower()
+        if normalized_status:
+            mapped_statuses = RECURRING_STATUS_FILTERS.get(normalized_status)
+            if mapped_statuses is None:
+                return {
+                    "error": (
+                        f"Unsupported recurring payment status '{status}'. "
+                        "Accepted values: confirmed (or active), detected (or review), "
+                        "inactive (or paused), rejected, cancelled, or all."
+                    )
+                }
+            applied_filter_key = normalized_status
+            target_statuses = mapped_statuses
+        else:
+            target_statuses = ["confirmed", "detected"]
+    else:
+        target_statuses = ["confirmed", "detected"]
+
+    items = (
+        query.filter(RecurringPayment.status.in_(target_statuses))
+        .order_by(RecurringPayment.next_expected_date.asc().nulls_last(), RecurringPayment.id.desc())
+        .all()
+    )
+    # Put confirmed active obligations first so previews prioritize verified commitments
+    items.sort(key=lambda r: (0 if r.status == "confirmed" else 1))
+
     results = []
-    tot_monthly = Decimal("0.00")
+    tot_confirmed_monthly = Decimal("0.00")
+    tot_filtered_monthly = Decimal("0.00")
+    confirmed_count = 0
+    detected_count = 0
 
     for r in items:
         amt = Decimal(str(r.average_amount)).quantize(Decimal("0.01"))
-        # Normalize to monthly equivalent
-        if r.frequency == "weekly":
-            monthly_equiv = amt * Decimal("4.33")
-        elif r.frequency == "quarterly":
-            monthly_equiv = amt / Decimal("3.0")
-        elif r.frequency == "yearly":
-            monthly_equiv = amt / Decimal("12.0")
+        freq = (r.frequency or "monthly").lower()
+        if freq == "weekly":
+            monthly_equiv = (amt * Decimal("4.33")).quantize(Decimal("0.01"))
+        elif freq == "quarterly":
+            monthly_equiv = (amt / Decimal("3")).quantize(Decimal("0.01"))
+        elif freq == "yearly":
+            monthly_equiv = (amt / Decimal("12")).quantize(Decimal("0.01"))
         else:
             monthly_equiv = amt
-        tot_monthly += monthly_equiv
+
+        tot_filtered_monthly += monthly_equiv
+        if r.status == "confirmed":
+            confirmed_count += 1
+            tot_confirmed_monthly += monthly_equiv
+        elif r.status == "detected":
+            detected_count += 1
 
         results.append({
             "id": r.id,
@@ -472,8 +528,14 @@ def get_recurring_payments(
 
     return {
         "recurring_payments": results,
-        "total_monthly_commitment": round(float(tot_monthly), 2),
-        "active_count": len(results),
+        "total_monthly_commitment": round(float(tot_confirmed_monthly), 2),
+        "filtered_monthly_total": round(float(tot_filtered_monthly), 2),
+        "active_count": confirmed_count,
+        "confirmed_count": confirmed_count,
+        "detected_count": detected_count,
+        "matched_count": len(results),
+        "status_filter": applied_filter_key,
+        "db_statuses_queried": target_statuses,
     }
 
 
@@ -794,11 +856,23 @@ FINANCIAL_TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "get_recurring_payments",
-        "description": "Get active subscriptions and recurring bills, payment frequencies, expected amounts, next due dates, and total monthly commitment.",
+        "description": (
+            "Get recurring bills and subscriptions, payment frequencies, expected amounts, "
+            "next due dates, and total monthly commitment. Database statuses are 'confirmed' "
+            "(active), 'detected' (pending review), 'inactive' (paused), and 'rejected'."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "status": {"type": "string", "description": "Filter by status: active, review, or cancelled"},
+                "status": {
+                    "type": "string",
+                    "description": (
+                        "Optional status filter. Omit to fetch default active and pending-review records "
+                        "('confirmed' and 'detected'). Accepted values: 'confirmed' or 'active' "
+                        "(active recurring obligations), 'detected' or 'review' (candidates needing review), "
+                        "'inactive' or 'paused', 'rejected', 'cancelled' (paused or rejected), or 'all'."
+                    ),
+                },
             },
         },
     },

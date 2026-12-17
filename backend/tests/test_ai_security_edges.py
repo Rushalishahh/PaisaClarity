@@ -343,3 +343,161 @@ def test_openai_provider_parallel_tool_calls_roundtrip(db_session, monkeypatch):
     assert [m["role"] for m in second_msgs] == ["system", "user", "assistant", "tool"]
     assert second_msgs[2]["tool_calls"][0]["id"] == "call_oa_1"
     assert second_msgs[3]["tool_call_id"] == "call_oa_1"
+
+
+def test_recurring_payments_tool_status_mapping_and_validation(db_session):
+    from models import RecurringPayment
+    from ai.tools import FINANCIAL_TOOLS_SCHEMA
+
+    user = User(email="rec_tool_user@example.com", hashed_password=hash_password("ValidPass123!"))
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    db_session.add_all(
+        [
+            RecurringPayment(
+                user_id=user.id,
+                name="Apartment Rent",
+                category="Rent",
+                average_amount=Decimal("22000.00"),
+                frequency="monthly",
+                status="confirmed",
+            ),
+            RecurringPayment(
+                user_id=user.id,
+                name="Weekly Milk Basket",
+                category="Groceries",
+                average_amount=Decimal("1000.00"),
+                frequency="weekly",
+                status="confirmed",
+            ),
+            RecurringPayment(
+                user_id=user.id,
+                name="SPOTIFY INDIA",
+                category="Entertainment",
+                average_amount=Decimal("119.00"),
+                frequency="monthly",
+                status="detected",
+                is_auto_detected=True,
+            ),
+            RecurringPayment(
+                user_id=user.id,
+                name="Cult.fit Membership",
+                category="Health",
+                average_amount=Decimal("1750.00"),
+                frequency="monthly",
+                status="inactive",
+            ),
+            RecurringPayment(
+                user_id=user.id,
+                name="Dismissed Trial",
+                category="Bills",
+                average_amount=Decimal("499.00"),
+                frequency="monthly",
+                status="rejected",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    # 1. Default (no status filter): returns confirmed + detected, prioritizes confirmed, commits only confirmed
+    default_res = execute_tool("get_recurring_payments", {}, db=db_session, user=user)
+    assert [r["name"] for r in default_res["recurring_payments"]][:2] == [
+        "Apartment Rent",
+        "Weekly Milk Basket",
+    ] or set(r["name"] for r in default_res["recurring_payments"][:2]) == {
+        "Apartment Rent",
+        "Weekly Milk Basket",
+    }
+    assert default_res["matched_count"] == 3
+    assert default_res["confirmed_count"] == 2
+    assert default_res["detected_count"] == 1
+    assert default_res["active_count"] == 2
+    assert default_res["total_monthly_commitment"] == 26330.0  # 22000 + (1000 * 4.33)
+
+    # All records filter includes paused/inactive & rejected too
+    all_res = execute_tool("get_recurring_payments", {"status": "all"}, db=db_session, user=user)
+    assert all_res["matched_count"] == 5
+    assert all_res["total_monthly_commitment"] == 26330.0
+
+    # 2. Active alias maps strictly to confirmed active commitments
+    active_res = execute_tool("get_recurring_payments", {"status": " Active "}, db=db_session, user=user)
+    confirmed_res = execute_tool("get_recurring_payments", {"status": "confirmed"}, db=db_session, user=user)
+    assert active_res["matched_count"] == 2
+    assert {r["status"] for r in active_res["recurring_payments"]} == {"confirmed"}
+    assert active_res["total_monthly_commitment"] == 26330.0
+    assert confirmed_res["recurring_payments"] == active_res["recurring_payments"]
+
+    # 3. Review alias maps to auto-detected candidates pending confirmation
+    review_res = execute_tool("get_recurring_payments", {"status": "review"}, db=db_session, user=user)
+    detected_res = execute_tool("get_recurring_payments", {"status": "detected"}, db=db_session, user=user)
+    assert review_res["matched_count"] == 1
+    assert review_res["recurring_payments"][0]["name"] == "SPOTIFY INDIA"
+    assert review_res["recurring_payments"][0]["status"] == "detected"
+    assert review_res["active_count"] == 0
+    assert review_res["total_monthly_commitment"] == 0.0
+    assert review_res["filtered_monthly_total"] == 119.0
+    assert detected_res["recurring_payments"] == review_res["recurring_payments"]
+
+    # 4. Inactive / paused / rejected / cancelled filters map accurately
+    inactive_res = execute_tool("get_recurring_payments", {"status": "inactive"}, db=db_session, user=user)
+    paused_res = execute_tool("get_recurring_payments", {"status": "paused"}, db=db_session, user=user)
+    rejected_res = execute_tool("get_recurring_payments", {"status": "rejected"}, db=db_session, user=user)
+    cancelled_res = execute_tool("get_recurring_payments", {"status": "cancelled"}, db=db_session, user=user)
+    assert inactive_res["matched_count"] == 1
+    assert inactive_res["recurring_payments"][0]["name"] == "Cult.fit Membership"
+    assert paused_res["recurring_payments"] == inactive_res["recurring_payments"]
+    assert rejected_res["matched_count"] == 1
+    assert rejected_res["recurring_payments"][0]["name"] == "Dismissed Trial"
+    assert cancelled_res["matched_count"] == 2
+    assert {r["status"] for r in cancelled_res["recurring_payments"]} == {"inactive", "rejected"}
+    assert cancelled_res["total_monthly_commitment"] == 0.0
+
+    # 5. Unsupported status returns explicit error instead of empty list
+    bad_res = execute_tool("get_recurring_payments", {"status": "bogus_status"}, db=db_session, user=user)
+    assert "error" in bad_res
+    assert "confirmed" in bad_res["error"] and "active" in bad_res["error"]
+    non_str_res = execute_tool("get_recurring_payments", {"status": 123}, db=db_session, user=user)
+    assert "error" in non_str_res
+
+    # 7. Schema exposes real DB statuses & supported aliases accurately to Gemini
+    rec_schema = next(t for t in FINANCIAL_TOOLS_SCHEMA if t["name"] == "get_recurring_payments")
+    status_desc = rec_schema["parameters"]["properties"]["status"]["description"].lower()
+    for keyword in ("confirmed", "active", "detected", "review", "inactive", "paused", "rejected", "cancelled", "all"):
+        assert keyword in status_desc
+
+
+def test_recurring_payments_tool_empty_and_isolation(db_session):
+    from models import RecurringPayment
+
+    user_a = User(email="rec_empty_a@example.com", hashed_password=hash_password("ValidPass123!"))
+    user_b = User(email="rec_empty_b@example.com", hashed_password=hash_password("ValidPass123!"))
+    db_session.add_all([user_a, user_b])
+    db_session.commit()
+    db_session.refresh(user_a)
+    db_session.refresh(user_b)
+
+    db_session.add(
+        RecurringPayment(
+            user_id=user_b.id,
+            name="Other User Subscription",
+            category="Bills",
+            average_amount=Decimal("999.00"),
+            frequency="monthly",
+            status="confirmed",
+        )
+    )
+    db_session.commit()
+
+    # Empty user sees empty list cleanly with zero counts, isolated from user_b
+    empty_res = execute_tool("get_recurring_payments", {"status": "active", "user_id": user_a.id}, db=db_session, user=user_a)
+    assert empty_res["recurring_payments"] == []
+    assert empty_res["active_count"] == 0
+    assert empty_res["matched_count"] == 0
+    assert empty_res["total_monthly_commitment"] == 0.0
+
+    # User with only confirmed records sees empty list when filtering review
+    only_review_empty = execute_tool("get_recurring_payments", {"status": "review"}, db=db_session, user=user_b)
+    assert only_review_empty["recurring_payments"] == []
+    assert only_review_empty["matched_count"] == 0

@@ -36,7 +36,7 @@
 | **Investments & Reality Check** | `Investments.jsx` | `/investments`, `/investments/summary`, `/investments/affordability`, `/investments/{id}/reality-check` | `main.py`, `market_data.py`, `reality_check.py`, `xirr.py`, `Investment` | Verified portfolio valuation, LIC policy XIRR benchmark, offline cost-basis fallback (`TCS.NS`) | Live MF NAVs depend on external `api.mfapi.in`; direct NSE equity quotes not fetched |
 | **Reports & Exports** | `Reports.jsx` | `/reports/summary`, `/reports/export/csv`, `/reports/export/pdf` | `reporting_routes.py`, `apiDownload` in `api.js` | Date presets, local-date boundaries, CSV `=CMD()` apostrophe neutralization, real PDF text inspection via `pdfplumber` | None |
 | **Import History** | `History.jsx` | `GET /statements`, `GET /statements/{id}` | `main.py`, `Statement` | Listing, per-statement breakdown, ownership scoping (`404` on foreign ID) verified | Individual statement hard-delete is omitted intentionally to preserve ledger auditability |
-| **AI Financial Copilot** | `AiCopilot.jsx`, `CopilotVisuals.jsx` | `POST /ai/chat`, `/ai/conversations` (`GET`, `DELETE`) | `ai/orchestrator.py`, `ai/tools.py` (12 tools), `ai/guardrails.py`, `ai/provider.py` | All 12 tools, live `GeminiProvider` (`gemini-flash-lite-latest` / `gemini-3.5-flash`) multi-turn parallel tool execution on demo PostgreSQL, mocked `OpenAICompatibleProvider`, prompt-injection blocking, depth cap (`5`), `429` throttling, `is_mock` disclosure | Live external `OpenAI` REST calls unverified without key |
+| **AI Financial Copilot** | `AiCopilot.jsx`, `CopilotVisuals.jsx` | `POST /ai/chat`, `/ai/conversations` (`GET`, `DELETE`) | `ai/orchestrator.py`, `ai/tools.py` (12 tools), `ai/guardrails.py`, `ai/provider.py` | **12/12 tools** verified live via `GeminiProvider` (`gemini-flash-lite-latest`) on demo PostgreSQL (incl. recurring status alias mapping `active`/`confirmed`, `review`/`detected`, `paused`/`inactive`, `cancelled`), multi-tool reasoning, persistence, mocked `OpenAICompatibleProvider`, prompt-injection blocking, depth cap (`5`), `429` throttling, `is_mock` disclosure | Live external `OpenAI` REST calls unverified without key |
 
 ### Partially Implemented / Backend-Only / Optional Future Work
 - **Backend-only endpoint**: `GET /budgets/performance/comparison` (`budget_routes.py`) computes multi-month budget comparison cleanly on the backend (`test_phase7_budgets_goals.py` coverage), with no separate comparison chart view currently mounted in `Budgets.jsx`.
@@ -104,7 +104,7 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 ## 6. AI Copilot, PostgreSQL, Security, Accessibility & Performance Summary (Tasks 6–12)
 
-- **AI Copilot (`12` read-only tools verified)**: `get_spending_summary`, `get_category_breakdown`, `compare_spending_periods`, `get_monthly_cashflow`, `get_account_summary`, `get_budget_status`, `get_savings_goals`, `get_recurring_payments`, `get_financial_alerts`, `get_investment_summary`, `get_spending_forecast`, `calculate_savings_projection`. Tested adversarial `user_id` stripping, invalid dates, unknown tool handling, prompt-injection blocking, `MAX_TOOL_DEPTH=5`, exception-safe fallback (zero secret leakage), `429` rate limit enforcement, `is_mock=true` labeling (`MockLLMProvider`), offline mocked parallel tool round-trip (`GeminiProvider` + `OpenAICompatibleProvider`), and **live Google Gemini (`gemini-flash-lite-latest` & `gemini-3.5-flash`) multi-turn parallel tool execution against local isolated PostgreSQL `18.6` (`is_mock=false`)**. Live external OpenAI APIs remain unverified without an OpenAI key.
+- **AI Copilot (`12 / 12` read-only tools verified live)**: `get_spending_summary`, `get_category_breakdown`, `compare_spending_periods`, `get_monthly_cashflow`, `get_account_summary`, `get_budget_status`, `get_savings_goals`, `get_recurring_payments`, `get_financial_alerts`, `get_investment_summary`, `get_spending_forecast`, `calculate_savings_projection`. Tested adversarial `user_id` stripping, invalid dates, unknown tool handling, prompt-injection blocking, `MAX_TOOL_DEPTH=5`, exception-safe fallback (zero secret leakage), `429` rate limit enforcement, `is_mock=true` labeling (`MockLLMProvider`), `15/15` synthetic evaluation suite (`backend/ai/eval_dataset.py`), offline mocked parallel tool round-trip (`GeminiProvider` + `OpenAICompatibleProvider`), and **live Google Gemini (`gemini-flash-lite-latest`) multi-turn parallel tool execution across all 12/12 tools against local isolated PostgreSQL `18.6` (`is_mock=false`, including `get_recurring_payments` alias validation)**. Live external OpenAI APIs remain unverified without an OpenAI key.
 - **PostgreSQL 18.6 & Alembic (`test_postgresql_integration.py`)**: All `10/10` checks passed (`15` domain tables + `81` indexes, clean & populated upgrades, downgrade/re-upgrade, `0` schema drift, `Numeric(14,2)` precision, FK/unique constraints, atomic rollback).
 - **Security & Privacy**:
   - Fail-closed rate-limiter proxy header trust verified (`TRUST_PROXY_HEADERS=false`, empty `TRUSTED_PROXY_IPS` returns `False`), single-worker default preserved, CSV formula injection cells (`=CMD(...)`, `+SUM(...)`) escaped with leading `'`, ReportLab PDF content extracted and readable (`1,271` chars verified via `pdfplumber`), zero tracked `.env`/credentials/DB dumps in `git grep` (only `.env.example` placeholder matched).
@@ -117,13 +117,15 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 ---
 
-## 7. Automated Test Results (Task 13 & Post-Verification Updates)
+## 7. Automated Test Results (Final Pre-Push Verification)
 
-- **Backend Pytest + Coverage**: `177 passed, 0 failed` (`84%` statement coverage across `8,057` statements; 51 SQLite/library deprecation warnings; re-run after Gemini multi-tool & retry updates).
+- **Backend Pytest + Coverage**: `179 passed, 0 failed` (`84%` statement coverage across `8,151` statements; 50 warnings; re-run after recurring-payment AI tool fix & regression tests).
+- **AI Copilot Evaluation Suite (`backend/ai/eval_dataset.py`)**: `15 / 15 passed (100.0%)`.
+- **Live Gemini AI Verification (`gemini-flash-lite-latest`, `is_mock=false`)**: `12 / 12` registered tools passed with PostgreSQL `18.6` data parity, multi-tool reasoning, and conversation persistence.
 - **PostgreSQL 18.6 Integration**: `10 / 10 passed` (`0` schema drift).
 - **Frontend Unit & API Client Tests (`node --test tests/*.test.js`)**: `17 / 17 passed` (`8` API client tests + `9` formatting/analytics/auth-helper tests).
 - **ESLint**: `0 errors, 0 warnings`.
 - **Frontend Dependency Audit (`npm audit` & `npm audit --omit=dev`)**: `0 vulnerabilities` after `npm audit fix`.
-- **Vite Production Build**: Succeeded in `1.46s` with Vite `8.4.2` (`dist/favicon.svg` emitted).
-- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `10.2s`, `mutations_persistence.spec.js` `53.0s`, `0` uncaught `pageerror`s).
+- **Vite Production Build**: Built cleanly with Vite `8.4.2` (`dist/favicon.svg` emitted).
+- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `10.2s`, `mutations_persistence.spec.js` `53.0s`, `0` uncaught `pageerror`s; verified on `phase-14-ui-ux-redesign` after `npm audit fix`).
 

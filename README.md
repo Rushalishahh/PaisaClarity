@@ -1,6 +1,6 @@
 # PaisaClarity — Privacy-First Personal Finance Assistant & AI Copilot
 
-[![Backend Tests](https://img.shields.io/badge/pytest-177%20passed-brightgreen.svg)](docs/final-product-verification.md)
+[![Backend Tests](https://img.shields.io/badge/pytest-179%20passed-brightgreen.svg)](docs/final-product-verification.md)
 [![Backend Coverage](https://img.shields.io/badge/coverage-84%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
 [![Browser E2E](https://img.shields.io/badge/playwright-2%20suites%20passed-success.svg)](docs/final-product-verification.md)
@@ -19,7 +19,7 @@ Unlike traditional trackers that demand open banking credentials or store privat
 ## Deployment & Staging Status
 
 > [!NOTE]
-> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, `npm audit` dependency remediation (`0` vulnerabilities), live Google Gemini REST API (`gemini-flash-lite-latest` / `gemini-3.5-flash`) local tool-calling verification against isolated PostgreSQL `18.6`, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live OpenAI REST API verification, live production Render/Vercel deployment, upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
+> **Deployment & Verification Status**: All local backend APIs, Alembic PostgreSQL migrations, frontend UI/UX redesign and branding unification, 15-case statement upload tests, `npm audit` dependency remediation (`0` vulnerabilities), live Google Gemini REST API (`gemini-flash-lite-latest`) end-to-end verification across **all 12 / 12 registered AI tools**, security hardening checks, and Playwright browser flows have been verified on `phase-14-ui-ux-redesign` ([docs/final-product-verification.md](docs/final-product-verification.md)). **Live OpenAI REST API verification, live production Render/Vercel deployment, upstream proxy-header rewriting, and production Supabase Alembic migrations have NOT yet been executed** and remain pending explicit approval.
 
 ---
 
@@ -127,7 +127,9 @@ PaisaClarity enforces a multi-tier testing strategy covering unit, integration, 
 ========================================================================================
 Test Suite                               Scope / Engine                 Result
 ========================================================================================
-Backend Pytest Suite                     177 unit & feature tests       177 / 177 PASSED (84% coverage)
+Backend Pytest Suite                     179 unit & feature tests       179 / 179 PASSED (84% coverage)
+AI Evaluation Suite                      15 synthetic Copilot scenarios   15 / 15 PASSED (100%)
+Live Gemini Copilot Verification         All 12 AI tools (REST + DB)    12 / 12 PASSED (is_mock=false)
 PostgreSQL Integration Tests             PostgreSQL 18.6 disposable     10 / 10 PASSED (0 drift)
 Playwright Browser E2E Suite             Chromium Headless (full UI)    2 / 2 suites PASSED (0 page errors)
 Frontend Unit & API Client Tests         Node test runner               17 / 17 PASSED
@@ -139,7 +141,7 @@ Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`177 passed`, `84%` statement coverage across `8,057` statements) plus a disposable PostgreSQL `18.6` cluster (`10/10` passed) using the deterministic offline `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider`, defaulting to fast `gemini-flash-lite-latest`)** multi-turn parallel tool calling has been verified locally against the isolated PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and post-Checkpoint C `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`) and Render/Vercel/Supabase production deployments have not been live-tested.
+*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`179 passed`, `84%` statement coverage across `8,151` statements), AI Copilot synthetic evaluations (`15/15` passed via `backend/ai/eval_dataset.py`), and a disposable PostgreSQL `18.6` cluster (`10/10` passed, `0` schema drift) using `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider`, defaulting to `gemini-flash-lite-latest`)** verification passed across **all 12 / 12 financial tools** (including `get_recurring_payments` status mapping, multi-tool reasoning, and conversation persistence) against the isolated local PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`), production Render/Vercel deployments, and production Supabase migrations have not been executed.
 
 ---
 
