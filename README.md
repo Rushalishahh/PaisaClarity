@@ -2,6 +2,7 @@
 
 [![Backend Tests](https://img.shields.io/badge/pytest-179%20passed-brightgreen.svg)](docs/final-product-verification.md)
 [![Backend Coverage](https://img.shields.io/badge/coverage-84%25%20statements-brightgreen.svg)](docs/final-product-verification.md)
+[![pip-audit](https://img.shields.io/badge/pip--audit-0%20vulnerabilities%20(py3.11)-brightgreen.svg)](docs/final-product-verification.md)
 [![PostgreSQL Integration](https://img.shields.io/badge/postgresql-18.6%20verified-blue.svg)](docs/postgresql-validation.md)
 [![Browser E2E](https://img.shields.io/badge/playwright-2%20suites%20passed-success.svg)](docs/final-product-verification.md)
 [![Frontend Unit Tests](https://img.shields.io/badge/frontend%20tests-17%20passed-brightgreen.svg)](docs/final-product-verification.md)
@@ -135,13 +136,14 @@ Playwright Browser E2E Suite             Chromium Headless (full UI)    2 / 2 su
 Frontend Unit & API Client Tests         Node test runner               17 / 17 PASSED
 Frontend Code Quality                    ESLint                         0 errors, 0 warnings
 Frontend Dependency Audit                npm audit / --omit=dev         0 vulnerabilities
+Backend Dependency Audit (pip-audit)     Python 3.11.15 (prod & dev)    0 vulnerabilities
 Frontend Production Build                Vite 8 / Rolldown              PASSED (dist/favicon.svg emitted)
 Alembic Migration Consistency            Clean & Populated Upgrade      PASSED (diff = 0)
 Git Secrets Inspection                   No tracked .env or credentials PASSED
 ========================================================================================
 ```
 
-*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`179 passed`, `84%` statement coverage across `8,151` statements), AI Copilot synthetic evaluations (`15/15` passed via `backend/ai/eval_dataset.py`), and a disposable PostgreSQL `18.6` cluster (`10/10` passed, `0` schema drift) using `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider`, defaulting to `gemini-flash-lite-latest`)** verification passed across **all 12 / 12 financial tools** (including `get_recurring_payments` status mapping, multi-tool reasoning, and conversation persistence) against the isolated local PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`), production Render/Vercel deployments, and production Supabase migrations have not been executed.
+*Note on Benchmarks & Live Verification*: Backend automated tests execute against SQLite in-memory databases (`179 passed`, `84%` statement coverage across `8,414` statements), AI Copilot synthetic evaluations (`15/15` passed via `backend/ai/eval_dataset.py`), and a disposable PostgreSQL `18.6` cluster (`10/10` passed, `0` schema drift) using `MockLLMProvider` and mocked HTTP transports. Live external **Google Gemini (`GeminiProvider`, defaulting to `gemini-flash-lite-latest`)** verification passed across **all 12 / 12 financial tools** (including `get_recurring_payments` status mapping, multi-tool reasoning, and conversation persistence) against the isolated local PostgreSQL `18.6` demo ledger (`is_mock: false`). Complete verification details (including responsiveness across 5 viewports, WCAG 2.2 AA accessibility checks, performance metrics, and `npm audit fix` remediation) are documented in [docs/final-product-verification.md](docs/final-product-verification.md). Live external **OpenAI** API calls (`OpenAICompatibleProvider`), production Render/Vercel deployments, and production Supabase migrations have not been executed.
 
 ---
 
@@ -167,8 +169,9 @@ python -m venv venv
 # Linux/macOS:
 source venv/bin/activate
 
-# Install dependencies
+# Install production dependencies (includes reportlab, httpx, and security floor constraints)
 pip install -r requirements.txt
+# Install optional development & test dependencies (pytest, pytest-cov, pikepdf)
 pip install -r requirements-dev.txt
 
 # Copy environment configuration

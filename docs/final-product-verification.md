@@ -108,7 +108,8 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 - **PostgreSQL 18.6 & Alembic (`test_postgresql_integration.py`)**: All `10/10` checks passed (`15` domain tables + `81` indexes, clean & populated upgrades, downgrade/re-upgrade, `0` schema drift, `Numeric(14,2)` precision, FK/unique constraints, atomic rollback).
 - **Security & Privacy**:
   - Fail-closed rate-limiter proxy header trust verified (`TRUST_PROXY_HEADERS=false`, empty `TRUSTED_PROXY_IPS` returns `False`), single-worker default preserved, CSV formula injection cells (`=CMD(...)`, `+SUM(...)`) escaped with leading `'`, ReportLab PDF content extracted and readable (`1,271` chars verified via `pdfplumber`), zero tracked `.env`/credentials/DB dumps in `git grep` (only `.env.example` placeholder matched).
-  - **`npm audit` / `npm audit --omit=dev`**: Re-remediated via semver-compatible `npm audit fix` (December 13, 2026), resolving all 14 advisories (5 moderate, 8 high, 1 critical across `vite`, `react-router`, `postcss`, `nanoid`, `source-map-js`, `cross-spawn`, `eslint`, `minimatch`, `zod`, `browserslist`, `brace-expansion`, `baseline-browser-mapping`) to **`0` vulnerabilities**.
+  - **`npm audit` / `npm audit --omit=dev`**: Re-remediated via semver-compatible `npm audit fix` (December 13 and December 18, 2026), resolving all prior advisories and the dev-only `semver@6.3.1 -> 6.3.2` advisory (`GHSA-rfgr-cjwv-66j6`) to **`0` vulnerabilities**.
+  - **Python `pip-audit` (`Python 3.11.15` isolated environment)**: Moved `reportlab>=5.0.1,<6` and `httpx>=0.28.1,<1` into `backend/requirements.txt`, applied minimum security constraints (`pyjwt>=2.15.0,<3`, `pillow>=13.0.0,<14`, `anyio>=4.14.2,<5`, `urllib3>=2.8.0,<3`, `dnspython>=2.9.2,<3`, `certifi>=2026.10.18`), and verified **`0` known vulnerabilities** in both production-only and dev+prod freezes.
 - **Responsiveness & Accessibility**:
   - Verified zero horizontal overflow and zero dark-legacy classes across **all 13 routes × 5 viewports (`1440×900`, `1024×768`, `768×1024`, `390×844`, `1440×650` = 65 route/viewport checks)** plus sidebar scrollability at `1440×650`.
   - Contrast verified mathematically: Landing forest `#103B2B` on `#F8F7F3` (`11.64:1`), Landing sage display H1 `#698376` (`3.83:1` AA Large >= 3.0), Landing body `#52655D` (`5.80:1`), Workspace ink `#172B26` on `#FFFFFF` (`14.89:1`), Workspace muted `#667085` (`4.97:1`), Primary button white on `#047857` (`5.48:1`). Focus trap, Escape restore, reduced-motion, and button labels passed automated Playwright checks; manual screen-reader (NVDA/VoiceOver) walk-through was not run.
@@ -119,13 +120,14 @@ Verified interactively in Chromium against `POST /upload-statement/preview` & `P
 
 ## 7. Automated Test Results (Final Pre-Push Verification)
 
-- **Backend Pytest + Coverage**: `179 passed, 0 failed` (`84%` statement coverage across `8,151` statements; 50 warnings; re-run after recurring-payment AI tool fix & regression tests).
+- **Backend Pytest + Coverage (Python `3.11.15`)**: `179 passed, 0 failed` (`84%` statement coverage across `8,414` statements; clean isolated Python `3.11.15` environment with `SQLAlchemy 2.1.10`, `Pillow 13.0.0`, `PyJWT 2.15.1`, `ReportLab 5.1.3`, `httpx 0.29.0`).
+- **Python Dependency Audit (`pip-audit` on Python `3.11.15`)**: `0` vulnerabilities across production-only (`requirements.txt`) and dev+prod freezes.
 - **AI Copilot Evaluation Suite (`backend/ai/eval_dataset.py`)**: `15 / 15 passed (100.0%)`.
 - **Live Gemini AI Verification (`gemini-flash-lite-latest`, `is_mock=false`)**: `12 / 12` registered tools passed with PostgreSQL `18.6` data parity, multi-tool reasoning, and conversation persistence.
 - **PostgreSQL 18.6 Integration**: `10 / 10 passed` (`0` schema drift).
 - **Frontend Unit & API Client Tests (`node --test tests/*.test.js`)**: `17 / 17 passed` (`8` API client tests + `9` formatting/analytics/auth-helper tests).
 - **ESLint**: `0 errors, 0 warnings`.
-- **Frontend Dependency Audit (`npm audit` & `npm audit --omit=dev`)**: `0 vulnerabilities` after `npm audit fix`.
+- **Frontend Dependency Audit (`npm audit` & `npm audit --omit=dev`)**: `0 vulnerabilities` (`semver@6.3.2`).
 - **Vite Production Build**: Built cleanly with Vite `8.4.2` (`dist/favicon.svg` emitted).
-- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `10.2s`, `mutations_persistence.spec.js` `53.0s`, `0` uncaught `pageerror`s; verified on `phase-14-ui-ux-redesign` after `npm audit fix`).
+- **Playwright Chromium E2E (`--workers=1`)**: `2 / 2 suites passed` (`full_journey.spec.js` `10.2s`, `mutations_persistence.spec.js` `53.0s`, `0` uncaught `pageerror`s; verified on `phase-14-ui-ux-redesign` after the December 13 `npm audit fix`, prior to the December 18 dev-only `semver@6.3.2` lockfile patch (not rerun afterward)).
 

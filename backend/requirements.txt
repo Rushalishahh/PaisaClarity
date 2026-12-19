@@ -4,15 +4,24 @@ sqlalchemy
 psycopg[binary]
 python-dotenv
 bcrypt
-pyjwt
+pyjwt>=2.15.0,<3
 alembic
 requests
+httpx>=0.28.1,<1
 pandas
 numpy
 scikit-learn
 python-multipart
 pydantic[email]
 pdfplumber
+reportlab>=5.0.1,<6
 openpyxl
 xlrd
 slowapi
+
+# Security floor constraints (Python 3.11+ compatible)
+pillow>=13.0.0,<14
+anyio>=4.14.2,<5
+urllib3>=2.8.0,<3
+dnspython>=2.9.2,<3
+certifi>=2026.10.18
