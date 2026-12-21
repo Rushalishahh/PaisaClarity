@@ -1,88 +1,59 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import BrandMark from '../components/BrandMark'
+import AuthForm from '../components/auth/AuthForm'
+import { getPostAuthDestination, getSafeReturnPath } from '../components/auth/authHelpers'
 
 function Login() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
+  const location = useLocation()
+  const returnPath = getSafeReturnPath(location.state)
 
-  async function handleSubmit(e) {
-    e.preventDefault()
-    setError("")
-    setLoading(true)
-
-    try {
-      // api() raises with the backend's message on failure (e.g. wrong
-      // credentials -> 400 "Incorrect email or password").
-      const data = await api("/auth/login", { method: "POST", body: { email, password } })
-
-      localStorage.setItem("token", data.access_token)
-      navigate("/dashboard")
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
+  function handleSuccess() {
+    navigate(getPostAuthDestination(location.state), { replace: true })
   }
 
   return (
-    <div className="min-h-screen bg-navy flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-navy-light rounded-3xl p-8 shadow-2xl">
-        <h1 className="text-3xl font-bold text-white mb-1">Welcome back</h1>
-        <p className="text-gray-400 mb-8">Log in to your finance dashboard</p>
+    <div className="min-h-screen bg-[#F8F7F3] text-[#172B26] flex flex-col">
+      <div className="max-w-[1320px] w-full mx-auto flex-1 flex">
+        <div className="hidden lg:block w-12 shrink-0 landing-hatch-rail border-r border-[#DBD5C9]/80" />
+        <div className="flex-1 flex flex-col justify-center items-center px-5 py-12">
+          <div className="w-full max-w-md">
+            <div className="flex items-center justify-between mb-6">
+              <Link
+                to="/"
+                className="text-sm font-medium text-[#5F7A6D] hover:text-[#103B2B] transition-colors"
+              >
+                ← Back to home
+              </Link>
+              <BrandMark />
+            </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Email</label>
-            <input
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full bg-navy border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-mint transition-colors"
-              placeholder="you@example.com"
-            />
+            <div className="bg-white border border-[#DBD5C9] rounded-3xl p-7 sm:p-9 shadow-sm">
+              <div className="mb-6">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F8F7F3] border border-[#DBD5C9] text-[11px] font-medium tracking-wider uppercase text-[#5F7A6D]">
+                  Member Access
+                </span>
+                <h1 className="font-serif text-3xl font-medium tracking-tight text-[#103B2B] mt-3">
+                  Welcome back
+                </h1>
+                <p className="mt-1.5 text-sm text-[#667085]">
+                  {returnPath
+                    ? 'Sign in to continue to your requested workspace page.'
+                    : 'Sign in to access your financial overview.'}
+                </p>
+              </div>
+
+              <AuthForm
+                mode="login"
+                autoFocusEmail
+                onSuccess={handleSuccess}
+                switchLinkTo="/signup"
+                switchLinkState={location.state}
+              />
+            </div>
           </div>
-
-          <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Password</label>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full bg-navy border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-mint transition-colors"
-              placeholder="••••••••"
-            />
-          </div>
-
-          {error && (
-            <p className="text-coral text-sm bg-coral/10 border border-coral/30 rounded-lg px-4 py-2">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-mint hover:bg-mint-dark text-navy font-semibold rounded-xl py-3 transition-colors disabled:opacity-60"
-          >
-            {loading ? "Logging in..." : "Log In"}
-          </button>
-        </form>
-
-        <p className="text-gray-400 text-sm text-center mt-6">
-          Don't have an account?{" "}
-          <Link to="/signup" className="text-mint hover:underline">
-            Sign up
-          </Link>
-        </p>
+        </div>
+        <div className="hidden lg:block w-12 shrink-0 landing-hatch-rail border-l border-[#DBD5C9]/80" />
       </div>
     </div>
   )

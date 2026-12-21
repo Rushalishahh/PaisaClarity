@@ -740,6 +740,7 @@ class AIChatResponse(BaseModel):
     title: str
     response: str
     tool_calls: list[dict] = Field(default_factory=list)
+    is_mock: bool = False
 
 
 class AIMessageResponse(BaseModel):
@@ -748,6 +749,7 @@ class AIMessageResponse(BaseModel):
     role: str
     content: str
     tool_calls: list[dict] | None = None
+    is_mock: bool = False
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

@@ -1,37 +1,57 @@
-import { useEffect, useState, useRef } from 'react'
-import AppShell from '../components/AppShell'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
+import AppShell from '../components/AppShell'
+import {
+  AccountsIcon,
+  BudgetsIcon,
+  ChevronDownIcon,
+  CopilotIcon,
+  GoalsIcon,
+  InvestmentsIcon,
+  PanelCollapseIcon,
+  PanelExpandIcon,
+  PlusIcon,
+  RecurringIcon,
+  ReportsIcon,
+  SendIcon,
+  ShieldCheckIcon,
+  TrashIcon,
+  XIcon,
+} from '../components/Icons'
+import { SafeMarkdown, ToolResultCard } from '../components/copilot/CopilotVisuals'
+import { Badge, Button, ConfirmDialog, ErrorPanel, IconButton } from '../components/ds'
+import { getHumanToolLabel, splitCopilotDisclaimer } from '../utils/copilotHelpers'
 
 const PROMPT_SUGGESTIONS = [
   {
     title: 'Spending Summary',
     prompt: 'How much did I spend and earn recently? What is my savings rate?',
-    icon: '📊',
+    Icon: ReportsIcon,
   },
   {
     title: 'Budget Status',
     prompt: 'Am I on track with my monthly budget limit?',
-    icon: '🎯',
+    Icon: BudgetsIcon,
   },
   {
     title: 'Recurring Bills',
     prompt: 'What recurring bills and subscriptions do I have coming up?',
-    icon: '🔄',
+    Icon: RecurringIcon,
   },
   {
     title: 'Account Balances',
     prompt: 'What are my verified account balances and total liquid savings?',
-    icon: '🏦',
+    Icon: AccountsIcon,
   },
   {
     title: 'Spending Forecast',
     prompt: 'What is my spending forecast for the rest of this month?',
-    icon: '🔮',
+    Icon: InvestmentsIcon,
   },
   {
     title: 'Goal Projection',
     prompt: 'If I want to reach a goal of 100000 saving 5000 a month, how many months will it take?',
-    icon: '💡',
+    Icon: GoalsIcon,
   },
 ]
 
@@ -42,19 +62,17 @@ export default function AiCopilot() {
   const [inputPrompt, setInputPrompt] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [historyCollapsed, setHistoryCollapsed] = useState(false)
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false)
+  const [deleteConvTarget, setDeleteConvTarget] = useState(null)
+  const [openTechDetails, setOpenTechDetails] = useState({})
 
   const messagesEndRef = useRef(null)
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
   useEffect(() => {
-    scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  // Load conversation list on mount
   useEffect(() => {
     let ignore = false
     api('/ai/conversations')
@@ -76,7 +94,6 @@ export default function AiCopilot() {
     }
   }, [])
 
-  // Load active conversation messages
   useEffect(() => {
     if (!activeConvId) return
     let ignore = false
@@ -104,7 +121,6 @@ export default function AiCopilot() {
     setInputPrompt('')
     setError(null)
 
-    // Optimistically show user message
     const tempUserMsg = {
       id: crypto.randomUUID(),
       role: 'user',
@@ -117,10 +133,10 @@ export default function AiCopilot() {
     try {
       const res = await api('/ai/chat', {
         method: 'POST',
-        body: JSON.stringify({
+        body: {
           prompt: text,
           conversation_id: activeConvId || undefined,
-        }),
+        },
       })
 
       const assistantMsg = {
@@ -128,16 +144,15 @@ export default function AiCopilot() {
         role: 'assistant',
         content: res.response,
         tool_calls: res.tool_calls || [],
+        is_mock: Boolean(res.is_mock),
         created_at: new Date().toISOString(),
       }
       setMessages((prev) => [...prev, assistantMsg])
 
-      // If this was a new conversation, set active ID and refresh conversation list
       if (!activeConvId && res.conversation_id) {
         setActiveConvId(res.conversation_id)
       }
 
-      // Refresh conversations list to update titles and message counts
       api('/ai/conversations')
         .then((data) => setConversations(data || []))
         .catch(() => {})
@@ -155,9 +170,10 @@ export default function AiCopilot() {
     setInputPrompt('')
   }
 
-  async function handleDeleteConversation(e, convId) {
-    e.stopPropagation()
-    if (!window.confirm('Delete this conversation history?')) return
+  async function handleConfirmDeleteConversation() {
+    if (!deleteConvTarget) return
+    const convId = deleteConvTarget
+    setDeleteConvTarget(null)
     try {
       await api(`/ai/conversations/${convId}`, { method: 'DELETE' })
       setConversations((prev) => prev.filter((c) => c.id !== convId))
@@ -169,148 +185,208 @@ export default function AiCopilot() {
     }
   }
 
-  return (
-    <AppShell>
-      <div className="flex h-[calc(100vh-5rem)] max-w-7xl mx-auto gap-4 p-2 sm:p-4 text-slate-100">
-        {/* Sidebar for Conversation History */}
-        <div
-          className={`fixed inset-y-0 left-0 z-40 w-72 bg-slate-900 border-r border-slate-800 p-4 transform transition-transform duration-200 ease-in-out md:relative md:translate-x-0 md:w-64 md:flex md:flex-col md:rounded-2xl md:border ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
-        >
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <span className="text-emerald-400">✨</span> Discussions
-            </h2>
-            <button
-              onClick={() => setSidebarOpen(false)}
-              className="md:hidden text-slate-400 hover:text-white text-sm px-2 py-1"
-            >
-              ✕
-            </button>
-          </div>
+  function toggleTechDetails(msgId) {
+    setOpenTechDetails((prev) => ({ ...prev, [msgId]: !prev[msgId] }))
+  }
 
-          <button
-            onClick={() => {
-              handleNewChat()
-              setSidebarOpen(false)
-            }}
-            className="mt-4 w-full py-2.5 px-3 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30 border border-emerald-500/30 rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition"
-          >
-            <span>+</span> New Chat
-          </button>
-
-          <div className="mt-4 flex-1 overflow-y-auto space-y-1.5 pr-1">
-            {conversations.length === 0 ? (
-              <p className="text-xs text-slate-500 text-center py-6">No previous chats yet.</p>
-            ) : (
-              conversations.map((c) => {
-                const isActive = c.id === activeConvId
-                return (
-                  <div
-                    key={c.id}
-                    onClick={() => {
-                      setActiveConvId(c.id)
-                      setSidebarOpen(false)
-                    }}
-                    className={`group flex items-center justify-between p-2.5 rounded-xl text-xs cursor-pointer transition ${
-                      isActive
-                        ? 'bg-slate-800 text-white font-medium border border-slate-700'
-                        : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
-                    }`}
-                  >
-                    <span className="truncate flex-1">{c.title || 'Conversation'}</span>
-                    <button
-                      onClick={(e) => handleDeleteConversation(e, c.id)}
-                      title="Delete conversation"
-                      className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 px-1 ml-1 transition"
-                    >
-                      🗑
-                    </button>
-                  </div>
-                )
-              })
-            )}
-          </div>
+  const conversationListContent = (
+    <>
+      <div className="p-3.5 border-b border-[#E4E7EC] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="w-6 h-6 rounded-md bg-[#E7F5EE] text-[#047857] flex items-center justify-center">
+            <CopilotIcon className="w-3.5 h-3.5" />
+          </span>
+          <span className="text-xs font-semibold text-[#172B26] uppercase tracking-wider">Discussions</span>
         </div>
+        <button
+          type="button"
+          onClick={() => setMobileHistoryOpen(false)}
+          className="lg:hidden p-1 rounded-md text-[#667085] hover:text-[#172B26]"
+          aria-label="Close discussions"
+        >
+          <XIcon className="w-4 h-4" />
+        </button>
+      </div>
 
-        {/* Backdrop for mobile sidebar */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/60 z-30 md:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
+      <div className="p-3 shrink-0">
+        <Button
+          variant="soft"
+          className="w-full"
+          size="sm"
+          onClick={() => {
+            handleNewChat()
+            setMobileHistoryOpen(false)
+          }}
+        >
+          <PlusIcon className="w-3.5 h-3.5" />
+          <span>New Chat</span>
+        </Button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-1">
+        {conversations.length === 0 ? (
+          <p className="text-xs text-[#667085] text-center py-8 px-2">
+            Start a new conversation to save your financial analysis threads.
+          </p>
+        ) : (
+          conversations.map((c) => {
+            const isActive = c.id === activeConvId
+            return (
+              <div
+                key={c.id}
+                onClick={() => {
+                  setActiveConvId(c.id)
+                  setMobileHistoryOpen(false)
+                }}
+                className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer transition-colors ${
+                  isActive
+                    ? 'bg-[#E7F5EE] text-[#064E3B] font-semibold'
+                    : 'text-[#667085] hover:bg-[#F6F8FA] hover:text-[#172B26]'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate">{c.title || 'Financial Inquiry'}</div>
+                  <div className="text-[10px] opacity-75 mt-0.5 tabular-nums">
+                    {c.message_count || 0} messages
+                  </div>
+                </div>
+                <IconButton
+                  label="Delete conversation"
+                  variant="danger-outline"
+                  className="border-0 opacity-70 md:opacity-0 group-hover:opacity-100 shrink-0"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setDeleteConvTarget(c.id)
+                  }}
+                >
+                  <TrashIcon className="w-3.5 h-3.5" />
+                </IconButton>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </>
+  )
+
+  return (
+    <AppShell surface="light" fullHeight>
+      <div className="max-w-[1380px] w-full mx-auto flex-1 min-h-[540px] flex gap-4 overflow-hidden">
+        {/* Desktop Collapsible Discussions Rail (>= lg so tablet 768px stays spacious) */}
+        {!historyCollapsed && (
+          <aside className="hidden lg:flex flex-col w-72 shrink-0 bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+            {conversationListContent}
+          </aside>
         )}
 
-        {/* Main Chat Panel */}
-        <div className="flex-1 flex flex-col bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-          {/* Header */}
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-slate-900/60 backdrop-blur">
-            <div className="flex items-center gap-3">
+        {/* Mobile & Tablet Discussions Drawer */}
+        {mobileHistoryOpen && (
+          <div
+            className="fixed inset-0 z-50 lg:hidden flex bg-[#172B26]/40 backdrop-blur-[1px]"
+            onClick={() => setMobileHistoryOpen(false)}
+          >
+            <div
+              className="w-72 max-w-[85vw] h-full bg-[#FFFFFF] border-r border-[#E4E7EC] flex flex-col shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {conversationListContent}
+            </div>
+          </div>
+        )}
+
+        {/* Main Chat Surface */}
+        <div className="flex-1 flex flex-col bg-[#FFFFFF] border border-[#E4E7EC] rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden min-w-0">
+          {/* Header Bar */}
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#E4E7EC] flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
-                onClick={() => setSidebarOpen(true)}
-                className="md:hidden text-slate-400 hover:text-white p-1 rounded-lg border border-slate-700"
+                type="button"
+                onClick={() => setMobileHistoryOpen(true)}
+                aria-label="Open chat history"
+                className="lg:hidden p-1.5 rounded-lg border border-[#E4E7EC] text-[#667085] hover:text-[#172B26] hover:bg-[#F6F8FA]"
               >
-                ☰
+                <PanelExpandIcon className="w-4 h-4" />
               </button>
-              <div>
-                <h1 className="text-sm sm:text-base font-semibold text-white flex items-center gap-2">
-                  <span>PaisaClarity Copilot</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                    Read-Only & Secure
-                  </span>
-                </h1>
-                <p className="text-xs text-slate-400 hidden sm:block">
-                  Ask financial questions grounded directly in your recorded transactions and accounts.
+
+              <button
+                type="button"
+                onClick={() => setHistoryCollapsed((c) => !c)}
+                aria-label={historyCollapsed ? 'Show discussions sidebar' : 'Hide discussions sidebar'}
+                title={historyCollapsed ? 'Show discussions sidebar' : 'Hide discussions sidebar'}
+                className="hidden lg:inline-flex p-1.5 rounded-lg border border-[#E4E7EC] text-[#667085] hover:text-[#172B26] hover:bg-[#F6F8FA] transition-colors"
+              >
+                {historyCollapsed ? <PanelExpandIcon className="w-4 h-4" /> : <PanelCollapseIcon className="w-4 h-4" />}
+              </button>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-base font-semibold text-[#172B26] truncate">PaisaClarity Copilot</h1>
+                  <Badge variant="primary">
+                    <ShieldCheckIcon className="w-3 h-3" />
+                    <span>Read-Only &amp; Verified</span>
+                  </Badge>
+                </div>
+                <p className="text-xs text-[#667085] hidden sm:block">
+                  Answers grounded directly in your recorded accounts, budgets, goals, and transactions.
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={handleNewChat}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition"
-            >
-              Reset Chat
-            </button>
+            {messages.length > 0 && (
+              <Button variant="secondary" size="sm" onClick={handleNewChat}>
+                Reset Chat
+              </Button>
+            )}
           </div>
 
-          {/* Error Banner */}
           {error && (
-            <div className="mx-4 mt-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex justify-between items-center">
-              <span>{error}</span>
-              <button onClick={() => setError(null)} className="text-rose-400 hover:text-white ml-2">
-                ✕
-              </button>
+            <div className="px-4 pt-3 shrink-0">
+              <ErrorPanel
+                message={error}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setError(null)}
+                    className="text-xs font-medium hover:underline shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                }
+              />
             </div>
           )}
 
-          {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* Message Stream or Empty Welcome State */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F6F8FA]/60 space-y-4">
             {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center max-w-xl mx-auto text-center px-4">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-2xl mb-3">
-                  🤖
+              <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center py-6">
+                <div className="w-12 h-12 rounded-2xl bg-[#E7F5EE] border border-[#047857]/20 text-[#047857] flex items-center justify-center mb-4">
+                  <CopilotIcon className="w-6 h-6" />
                 </div>
-                <h3 className="text-lg font-semibold text-white mb-1">How can I assist your finances?</h3>
-                <p className="text-xs text-slate-400 mb-6 max-w-md">
-                  I can calculate spending summaries, check budget health, review upcoming subscriptions, track savings
-                  goals, and forecast cash flow.
+                <h2 className="text-lg sm:text-xl font-semibold text-[#172B26]">
+                  Ask anything about your finances
+                </h2>
+                <p className="text-sm text-[#667085] mt-1.5 mb-6 max-w-lg leading-relaxed">
+                  PaisaClarity Copilot queries read-only server tools to compute exact totals for spending, budgets, recurring bills, goals, and forecasts.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left">
-                  {PROMPT_SUGGESTIONS.map((item, idx) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 w-full text-left">
+                  {PROMPT_SUGGESTIONS.map(({ title, prompt, Icon }) => (
                     <button
-                      key={idx}
-                      onClick={() => handleSendMessage(item.prompt)}
-                      className="p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 hover:border-emerald-500/30 text-left transition group"
+                      key={title}
+                      type="button"
+                      onClick={() => handleSendMessage(prompt)}
+                      className="p-3.5 rounded-xl bg-[#FFFFFF] border border-[#E4E7EC] hover:border-[#047857] hover:shadow-sm text-left transition-all group"
                     >
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-base">{item.icon}</span>
-                        <span className="text-xs font-semibold text-white group-hover:text-emerald-300">
-                          {item.title}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="w-7 h-7 rounded-lg bg-[#E7F5EE] text-[#047857] flex items-center justify-center shrink-0">
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-xs font-semibold text-[#172B26] group-hover:text-[#047857]">
+                          {title}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 line-clamp-2">{item.prompt}</p>
+                      <p className="text-xs text-[#667085] line-clamp-2 leading-relaxed">{prompt}</p>
                     </button>
                   ))}
                 </div>
@@ -318,62 +394,89 @@ export default function AiCopilot() {
             ) : (
               messages.map((m) => {
                 const isUser = m.role === 'user'
+                const showMockBadge = !isUser && (m.is_mock || (m.content || '').includes('[Mock AI'))
+                const formatted = isUser ? { body: m.content, disclaimer: '' } : splitCopilotDisclaimer(m.content)
+                const toolCalls = !isUser && Array.isArray(m.tool_calls) ? m.tool_calls : []
+                const techOpen = Boolean(openTechDetails[m.id])
+
+                if (isUser) {
+                  return (
+                    <div key={m.id} className="flex justify-end">
+                      <div className="max-w-[85%] sm:max-w-[70%] rounded-2xl rounded-br-sm bg-[#047857] text-white px-4 py-3 text-sm leading-relaxed shadow-xs">
+                        <p className="whitespace-pre-wrap">{m.content}</p>
+                        <div className="mt-1.5 text-[10px] text-white/75 text-right tabular-nums">
+                          {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                }
+
                 return (
-                  <div key={m.id} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-                    <div
-                      className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed ${
-                        isUser
-                          ? 'bg-emerald-600 text-white rounded-br-none shadow-sm'
-                          : 'bg-slate-800/90 text-slate-100 rounded-bl-none border border-slate-700/70 shadow-sm'
-                      }`}
-                    >
-                      {/* Tool Calls Badges */}
-                      {!isUser && m.tool_calls && m.tool_calls.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-2.5 pb-2 border-b border-slate-700/60">
-                          {m.tool_calls.map((tc, idx) => (
-                            <span
-                              key={idx}
-                              className="text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-emerald-300 border border-emerald-500/20 font-mono"
-                            >
-                              ⚡ {tc.tool_name || 'financial tool'}
-                            </span>
+                  <div key={m.id} className="flex justify-start">
+                    <div className="max-w-[92%] sm:max-w-[82%] rounded-2xl rounded-bl-sm bg-[#FFFFFF] border border-[#E4E7EC] px-4 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-3">
+                      {/* Trust, Mode & Human-Readable Tool Status Strip */}
+                      {(showMockBadge || toolCalls.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-[#E4E7EC]">
+                          {showMockBadge && (
+                            <Badge variant="warning">Mock AI (Offline Demo)</Badge>
+                          )}
+                          {toolCalls.map((tc, idx) => (
+                            <Badge key={idx} variant="primary">
+                              {getHumanToolLabel(tc.tool_name)}
+                            </Badge>
                           ))}
                         </div>
                       )}
 
-                      <div className="whitespace-pre-wrap">{m.content}</div>
+                      {/* Primary Verified Response Narrative (Safe Markdown) */}
+                      <SafeMarkdown content={formatted.body} />
 
-                      {/* Highlighted Forecast Transparency Card if spending forecast tool was invoked */}
-                      {!isUser && m.tool_calls && m.tool_calls.some((t) => t.tool_name === 'get_spending_forecast' && t.result) && (
-                        <div className="mt-3 p-3 rounded-xl bg-slate-900/90 border border-slate-700/80 text-[11px] space-y-1.5">
-                          <div className="flex items-center justify-between text-emerald-400 font-semibold">
-                            <span>📊 Spending Forecast Breakdown</span>
-                            <span className="text-[10px] text-slate-400 font-mono">Hybrid Run-Rate</span>
-                          </div>
-                          {m.tool_calls.filter((t) => t.tool_name === 'get_spending_forecast').map((t, idx) => {
-                            const res = t.result || {}
-                            const unc = res.uncertainty_range
-                            return (
-                              <div key={idx} className="space-y-1">
-                                {unc && (
-                                  <div className="flex justify-between text-slate-300">
-                                    <span>Expected Range:</span>
-                                    <span className="font-mono text-emerald-300 font-medium">
-                                      ₹{Number(unc.lower_bound || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} – ₹{Number(unc.upper_bound || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                    </span>
-                                  </div>
-                                )}
-                                <p className="text-[10px] text-slate-400 pt-1 border-t border-slate-800 leading-relaxed">
-                                  <b>Methodology & Assumptions:</b> Historical pace uses IQR outlier filtering to exclude one-off spikes; confirmed recurring commitments are added as fixed dues. Uncertainty intervals reflect estimated volatility and are not statistically calibrated.
-                                </p>
-                              </div>
-                            )
-                          })}
+                      {/* Validated Structured Tool Visuals */}
+                      {toolCalls.map((tc, idx) => (
+                        <ToolResultCard key={idx} toolCall={tc} />
+                      ))}
+
+                      {/* Expandable Technical Details Section */}
+                      {toolCalls.length > 0 && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            aria-expanded={techOpen}
+                            onClick={() => toggleTechDetails(m.id)}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#667085] hover:text-[#172B26]"
+                          >
+                            <ChevronDownIcon className={`w-3 h-3 transition-transform ${techOpen ? 'rotate-180' : ''}`} />
+                            <span>Technical details ({toolCalls.length} tool{toolCalls.length === 1 ? '' : 's'})</span>
+                          </button>
+
+                          {techOpen && (
+                            <div className="mt-2 rounded-lg bg-[#F6F8FA] border border-[#E4E7EC] p-3 space-y-2 text-[11px] font-mono text-[#475467] overflow-x-auto">
+                              {toolCalls.map((tc, idx) => (
+                                <div key={idx} className="border-b border-[#E4E7EC] last:border-0 pb-2 last:pb-0">
+                                  <div className="font-semibold text-[#064E3B]">{tc.tool_name}</div>
+                                  {tc.arguments && Object.keys(tc.arguments).length > 0 && (
+                                    <div className="text-[#667085] mt-0.5">
+                                      args: {JSON.stringify(tc.arguments)}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      <div className={`mt-1.5 text-[10px] text-right ${isUser ? 'text-emerald-200' : 'text-slate-500'}`}>
-                        {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {/* Clean Disclaimer & Timestamp Footer */}
+                      <div className="pt-2 border-t border-[#E4E7EC] flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                        {formatted.disclaimer ? (
+                          <p className="text-[11px] text-[#667085] leading-relaxed">{formatted.disclaimer}</p>
+                        ) : (
+                          <span />
+                        )}
+                        <span className="text-[10px] text-[#98A2B3] tabular-nums shrink-0">
+                          {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -383,48 +486,53 @@ export default function AiCopilot() {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="bg-slate-800 text-slate-400 rounded-2xl rounded-bl-none px-4 py-3 text-xs flex items-center gap-2 border border-slate-700/60">
-                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>Analyzing financial records...</span>
+                <div className="bg-[#FFFFFF] border border-[#E4E7EC] text-[#667085] rounded-2xl rounded-bl-sm px-4 py-3 text-xs flex items-center gap-2 shadow-xs">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#047857] animate-pulse" />
+                  <span>Querying verified financial records…</span>
                 </div>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Input Box */}
-          <div className="p-3 border-t border-slate-800 bg-slate-900/80">
+          {/* Input Bar */}
+          <div className="p-3.5 sm:px-5 border-t border-[#E4E7EC] bg-[#FFFFFF] shrink-0">
             <form
               onSubmit={(e) => {
                 e.preventDefault()
                 handleSendMessage()
               }}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2.5"
             >
               <input
                 type="text"
                 value={inputPrompt}
                 onChange={(e) => setInputPrompt(e.target.value)}
                 placeholder="Ask about spending, budgets, savings goals, or recurring bills..."
-                className="flex-1 bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-emerald-500 transition placeholder:text-slate-500"
                 disabled={loading}
+                className="flex-1 bg-[#F6F8FA] border border-[#E4E7EC] text-[#172B26] rounded-xl px-3.5 py-2.5 text-sm placeholder:text-[#98A2B3] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#047857] focus:ring-2 focus:ring-[#047857]/15 transition-colors disabled:opacity-60"
               />
-              <button
-                type="submit"
-                disabled={loading || !inputPrompt.trim()}
-                className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-xs sm:text-sm px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shrink-0"
-              >
+              <Button type="submit" disabled={loading || !inputPrompt.trim()} size="lg">
                 <span>Send</span>
-                <span>➤</span>
-              </button>
+                <SendIcon className="w-4 h-4" />
+              </Button>
             </form>
-
-            <p className="text-[10px] text-slate-500 text-center mt-2">
-              PaisaClarity Copilot provides informational insights based on your records. Not certified financial advice.
+            <p className="text-[11px] text-[#667085] text-center mt-2">
+              PaisaClarity Copilot summarizes figures computed from your ledger and accounts. Informational only, not certified financial advice.
             </p>
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteConvTarget !== null}
+        title="Delete conversation?"
+        message="This conversation and its message history will be permanently deleted."
+        confirmLabel="Delete"
+        danger
+        onConfirm={handleConfirmDeleteConversation}
+        onCancel={() => setDeleteConvTarget(null)}
+      />
     </AppShell>
   )
 }
