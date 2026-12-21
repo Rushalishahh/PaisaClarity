@@ -1,0 +1,54 @@
+services:
+  # Backend FastAPI Web Service
+  # NOTE: Database migrations (Alembic) are strictly excluded from build and startup commands.
+  # Run migrations manually as a separate, explicitly approved step per docs/deployment-runbook.md.
+  - type: web
+    name: paisaclarity-backend
+    runtime: python
+    region: oregon
+    plan: starter
+    rootDir: backend
+    buildCommand: "pip install -r requirements.txt"
+    # Single worker by default because SlowAPI uses process-local in-memory counters.
+    # Scaling WEB_CONCURRENCY > 1 requires shared rate-limit storage (e.g. Redis).
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-}\""
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: AUTO_CREATE_TABLES
+        value: "false"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # Fail-closed proxy trust: keep false and allowlists empty until Render proxy
+      # topology and edge header stripping are live-verified. Both TRUST_PROXY_HEADERS=true
+      # and a valid TRUSTED_PROXY_IPS allowlist are required before inspecting forwarding
+      # headers. Keep FORWARDED_ALLOW_IPS empty so Uvicorn does not rewrite client IPs
+      # before SlowAPI checks request.client.host unless explicitly verified.
+      - key: TRUST_PROXY_HEADERS
+        value: "false"
+      - key: TRUSTED_PROXY_IPS
+        value: ""
+      - key: FORWARDED_ALLOW_IPS
+        value: ""
+      - key: PROXY_HEADER_ORDER
+        value: ""
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: DB_POOL_SIZE
+        value: "10"
+      - key: DB_MAX_OVERFLOW
+        value: "20"
+      - key: DB_POOL_RECYCLE
+        value: "300"
+

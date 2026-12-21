@@ -31,6 +31,23 @@ function DashboardIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+function TransactionsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M4 6h12M4 10h12M4 14h7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="15.5" cy="14" r="2" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  )
+}
+
+function AccountsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M3 7l7-4 7 4v2H3V7zM4 11v5M8 11v5M12 11v5M16 11v5M2 17h16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 function InvestmentsIcon({ className = 'w-5 h-5' }) {
   return (
     <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
@@ -49,8 +66,70 @@ function HistoryIcon({ className = 'w-5 h-5' }) {
   )
 }
 
+function BudgetsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M4 4h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M2 9h16M7 13h2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function GoalsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="10" cy="10" r="3.5" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="10" cy="10" r="1" fill="currentColor" />
+    </svg>
+  )
+}
+
+function RecurringIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M4 4v5h5M16 16v-5h-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M15.5 8A6 6 0 005.5 5.5L4 9m12 2l-1.5 3.5A6 6 0 014.5 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function AlertsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M10 2a5 5 0 00-5 5v3l-1.5 2.5h13L15 10V7a5 5 0 00-5-5zM8 15.5a2 2 0 004 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function CopilotIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M10 2l1.5 4.5L16 8l-4.5 1.5L10 14l-1.5-4.5L4 8l4.5-1.5L10 2z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M15 13l.8 2.2L18 16l-2.2.8L15 19l-.8-2.2L12 16l2.2-.8L15 13z" fill="currentColor" opacity="0.6" />
+    </svg>
+  )
+}
+
+function ReportsIcon({ className = 'w-5 h-5' }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M5 3h10a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M6 13v-3M10 13V7M14 13v-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', Icon: DashboardIcon },
+  { to: '/copilot', label: 'AI Copilot', Icon: CopilotIcon },
+  { to: '/transactions', label: 'Transactions', Icon: TransactionsIcon },
+  { to: '/accounts', label: 'Accounts', Icon: AccountsIcon },
+  { to: '/budgets', label: 'Budgets', Icon: BudgetsIcon },
+  { to: '/savings-goals', label: 'Savings Goals', Icon: GoalsIcon },
+  { to: '/reports', label: 'Reports', Icon: ReportsIcon },
+  { to: '/recurring', label: 'Subscriptions', Icon: RecurringIcon },
+  { to: '/alerts', label: 'Alerts', Icon: AlertsIcon },
   { to: '/investments', label: 'Investments', Icon: InvestmentsIcon },
   { to: '/history', label: 'History', Icon: HistoryIcon },
 ]
@@ -74,26 +153,34 @@ export default function AppShell({ children }) {
   const location = useLocation()
   const [user, setUser] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [unreadAlerts, setUnreadAlerts] = useState(0)
 
   useEffect(() => {
     let cancelled = false
     async function fetchUser() {
       try {
-        // api() attaches the token. A 401 (expired/bad token) redirects to
-        // /login inside api(); any other failure just leaves the skeleton,
-        // since the shell still works without a name.
         const data = await api('/auth/me')
         if (!cancelled) setUser(data)
       } catch {
-        // Non-fatal: the shell still works without a name; each page's own
-        // fetch handles real auth failures.
+        // Non-fatal
+      }
+    }
+    async function fetchAlertsCount() {
+      try {
+        const res = await api('/alerts?is_dismissed=false&is_read=false')
+        if (!cancelled && res?.unread_count !== undefined) {
+          setUnreadAlerts(res.unread_count)
+        }
+      } catch {
+        // Non-fatal
       }
     }
     fetchUser()
+    fetchAlertsCount()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [location.pathname])
 
   function handleLogout() {
     localStorage.removeItem('token')
@@ -120,7 +207,12 @@ export default function AppShell({ children }) {
               className={navLinkClass(location.pathname === to)}
             >
               <Icon className="w-5 h-5 shrink-0" />
-              {label}
+              <span className="flex-1">{label}</span>
+              {to === '/alerts' && unreadAlerts > 0 && (
+                <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                  {unreadAlerts}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -187,7 +279,12 @@ export default function AppShell({ children }) {
                 className={navLinkClass(location.pathname === to)}
               >
                 <Icon className="w-5 h-5 shrink-0" />
-                {label}
+                <span className="flex-1">{label}</span>
+                {to === '/alerts' && unreadAlerts > 0 && (
+                  <span className="bg-rose-500 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+                    {unreadAlerts}
+                  </span>
+                )}
               </NavLink>
             ))}
 

@@ -12,9 +12,10 @@ backend_dir = Path(__file__).resolve().parent
 if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from slowapi.errors import RateLimitExceeded
@@ -49,18 +50,38 @@ from market_data import get_mutual_fund_nav
 from reality_check import compute_reality_check
 
 from auth_routes import router as auth_router
+from account_routes import router as account_router
+from category_routes import router as category_router
+from transaction_routes import router as transaction_router
+from budget_routes import router as budget_router
+from savings_routes import router as savings_router
+from cashflow_routes import router as cashflow_router
+from recurring_routes import router as recurring_router
+from alert_routes import router as alert_router
+from ai_routes import router as ai_router
+from reporting_routes import router as reporting_router
 from auth_dependency import get_current_user
+from backfill import ingest_statement_transactions
 from database import get_db, Base, engine
 import models
-from models import User, Statement, Investment
+from models import User, Statement, Investment, FinancialAccount
 from schemas import InvestmentCreate, InvestmentUpdate
 
 
 from contextlib import asynccontextmanager
 
+def should_auto_create_tables() -> bool:
+    """Check whether SQLAlchemy Base.metadata.create_all() should run at startup.
+    Defaults to true to preserve existing behaviour. In production with strict
+    Alembic migrations, set AUTO_CREATE_TABLES=false to avoid startup DDL overhead."""
+    val = os.getenv("AUTO_CREATE_TABLES", "true").strip().lower()
+    return val in ("true", "1", "yes")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    if should_auto_create_tables():
+        Base.metadata.create_all(bind=engine)
     yield
 
 app = FastAPI(lifespan=lifespan)
@@ -97,10 +118,54 @@ app.add_middleware(
 # Auth endpoints: /auth/signup, /auth/login
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
 
+# Account, Category, and Transaction endpoints (Phase 6)
+app.include_router(account_router)
+app.include_router(category_router)
+app.include_router(transaction_router)
+
+# Budget and Savings Goal endpoints (Phase 7)
+app.include_router(budget_router)
+app.include_router(savings_router)
+
+# Cash Flow, Recurring Payments, and Financial Alerts (Phase 8)
+app.include_router(cashflow_router)
+app.include_router(recurring_router)
+app.include_router(alert_router)
+
+# Secure AI Financial Copilot (Phase 9)
+app.include_router(ai_router)
+
+# Financial Reporting and Exports (Phase 11)
+app.include_router(reporting_router)
+
 
 @app.get("/")
 def root():
     return {"message": "Finance Assistant API is running"}
+
+
+@app.get("/health", tags=["health"])
+def health_liveness():
+    """Liveness probe: verifies the web process is running.
+    No database access and no authentication required."""
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["health"])
+def health_readiness(db: Session = Depends(get_db)):
+    """Readiness probe: checks if the database is reachable by executing SELECT 1.
+    Returns HTTP 200 {'status': 'ok', 'database': 'ok'} if healthy.
+    Returns HTTP 503 {'status': 'degraded', 'database': 'unreachable'} if unreachable.
+    Never exposes exception messages, database URLs, or credentials."""
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "ok"}
+    except Exception:
+        # Deliberately static error response - never leak exception details or URLs
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "unreachable"},
+        )
 
 
 @app.get("/auth/me")
@@ -330,6 +395,7 @@ async def upload_statement(
     file: UploadFile = File(...),
     password: str = Form(None),
     column_mapping: str = Form(None),
+    account_id: int | None = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -340,6 +406,19 @@ async def upload_statement(
     ingest_report. The file itself is processed in memory only - never
     written to disk, never stored; only the derived analysis is saved.
     """
+    # Verify account ownership if account_id is explicitly passed
+    if account_id is not None:
+        user_acc = (
+            db.query(FinancialAccount)
+            .filter(FinancialAccount.id == account_id, FinancialAccount.user_id == current_user.id)
+            .first()
+        )
+        if not user_acc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Financial account not found",
+            )
+
     contents = await _read_upload(file)
     try:
         result = parse_statement(
@@ -434,6 +513,9 @@ async def upload_statement(
     db.add(statement_record)
     db.commit()
     db.refresh(statement_record)  # populates statement_record.id and .uploaded_at from the DB
+
+    # Ingest statement transactions into normalized Transaction rows
+    ingest_statement_transactions(db, statement_record, account_id=account_id)
 
     return response
 
