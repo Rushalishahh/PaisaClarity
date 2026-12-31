@@ -355,3 +355,65 @@ def test_category_correction_apply_to_future_flag(client, auth_user, db_session)
     ).first()
     assert created_rule is not None
     assert "starbucks" in created_rule.pattern.lower()
+
+
+def test_report_recurring_commitments_and_liabilities(client, auth_user, db_session):
+    """Verify /reports/summary handles credit card liabilities and normalizes confirmed-only recurring commitments."""
+    headers = auth_user["headers"]
+    user_id = auth_user["user"].id
+
+    savings = FinancialAccount(
+        user_id=user_id,
+        name="HDFC",
+        account_type="savings",
+        opening_balance=Decimal("50000.00"),
+        is_reconciled=True,
+    )
+    cc = FinancialAccount(
+        user_id=user_id,
+        name="Axis CC",
+        account_type="credit_card",
+        opening_balance=Decimal("-12000.00"),
+        is_reconciled=True,
+    )
+    db_session.add_all([savings, cc])
+    db_session.flush()
+
+    rec_confirmed = RecurringPayment(
+        user_id=user_id,
+        name="Broadband",
+        category="Bills",
+        average_amount=Decimal("1000.00"),
+        frequency="monthly",
+        status="confirmed",
+    )
+    rec_yearly = RecurringPayment(
+        user_id=user_id,
+        name="Annual Prime",
+        category="Entertainment",
+        average_amount=Decimal("1200.00"),
+        frequency="yearly",
+        status="confirmed",
+    )
+    rec_detected = RecurringPayment(
+        user_id=user_id,
+        name="Candidate Sub",
+        category="Entertainment",
+        average_amount=Decimal("5000.00"),
+        frequency="monthly",
+        status="detected",
+    )
+    db_session.add_all([rec_confirmed, rec_yearly, rec_detected])
+    db_session.commit()
+
+    res = client.get("/reports/summary", headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+
+    assert data["net_worth"]["verified_liquid_balance"] == 50000.0
+    assert data["net_worth"]["total_liabilities"] == 12000.0
+    assert data["net_worth"]["verified_account_net_worth"] == 38000.0
+    assert data["net_worth"]["estimated_verified_net_worth"] == 38000.0
+    # Confirmed: 1000/mo + (1200/12 = 100/mo) = 1100.0 (detected excluded from confirmed total)
+    assert data["recurring_payments"]["total_monthly_commitment"] == 1100.0
+    assert data["recurring_payments"]["detected_monthly_commitment"] == 5000.0

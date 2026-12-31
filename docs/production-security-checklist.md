@@ -31,7 +31,7 @@
 ## 2. Dependency Vulnerability & Package Audit
 
 - **Python Backend**:
-  - `requirements.txt` pins production dependencies including `fastapi`, `uvicorn`, `sqlalchemy`, `psycopg[binary]`, `alembic`, `pydantic`, `pandas`, `openpyxl`, `pdfplumber`, `bcrypt`, `pyjwt`, `httpx`, `slowapi`.
+  - `requirements.txt` defines production runtime dependencies (`fastapi`, `uvicorn`, `sqlalchemy`, `psycopg[binary]`, `alembic`, `pydantic[email]`, `pandas`, `openpyxl`, `xlrd`, `pdfplumber`, `reportlab>=5.0.1,<6`, `bcrypt`, `pyjwt>=2.15.0,<3`, `httpx>=0.28.1,<1`, `slowapi`) plus Python `3.11+` security floor constraints (`pillow>=13.0.0,<14`, `anyio>=4.14.2,<5`, `urllib3>=2.8.0,<3`, `dnspython>=2.9.2,<3`, `certifi>=2026.10.18`). `requirements-dev.txt` contains dev/test-only packages (`pytest`, `pytest-cov`, `pikepdf`). Fresh isolated Python `3.11.15` `pip-audit` passes with **0 vulnerabilities** across both production and dev+prod freezes.
   - Non-blocking dependency deprecation notices noted during test run (`StarletteDeprecationWarning` regarding httpx testclient, `DeprecationWarning` regarding `asyncio.iscoroutinefunction` in slowapi). These do not affect production runtime security.
 - **Node.js Frontend**:
   - `package.json` pins `react 19`, `vite 8`, `tailwindcss 4`, and `recharts 3`.

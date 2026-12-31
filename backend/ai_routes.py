@@ -16,6 +16,7 @@ from schemas import (
     AIMessageResponse,
 )
 from ai.orchestrator import run_copilot_turn
+from ai.provider import get_llm_provider
 from rate_limiter import limiter
 
 router = APIRouter(prefix="/ai", tags=["ai-copilot"])
@@ -122,6 +123,7 @@ def chat_with_copilot(
         title=conversation.title,
         response=result.content,
         tool_calls=result.tool_executions,
+        is_mock=result.is_mock,
     )
 
 
@@ -182,6 +184,7 @@ def get_conversation_detail(
         .all()
     )
 
+    is_mock_mode = bool(getattr(get_llm_provider(), "is_mock", False))
     msg_responses = [
         AIMessageResponse(
             id=m.id,
@@ -189,6 +192,7 @@ def get_conversation_detail(
             role=m.role,
             content=m.content,
             tool_calls=m.tool_calls,
+            is_mock=m.role == "assistant" and (is_mock_mode or "[Mock AI" in (m.content or "")),
             created_at=m.created_at,
         )
         for m in messages

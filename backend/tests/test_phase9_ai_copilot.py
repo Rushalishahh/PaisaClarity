@@ -316,3 +316,52 @@ def test_ai_user_isolation(auth_client, db_session):
         headers=auth_headers_b,
     )
     assert res_chat.status_code == 404
+
+
+def test_ai_chat_identifies_mock_provider_flag(auth_client, db_session):
+    """Verify /ai/chat and conversation detail explicitly flag mock responses and include Income category credits."""
+    client, user = auth_client
+
+    acc = FinancialAccount(
+        user_id=user.id,
+        name="Salary Checking",
+        account_type="savings",
+        currency="INR",
+        opening_balance=Decimal("0.00"),
+        is_reconciled=True,
+    )
+    db_session.add(acc)
+    db_session.commit()
+    db_session.refresh(acc)
+
+    db_session.add(
+        Transaction(
+            user_id=user.id,
+            account_id=acc.id,
+            date=dt.date.today(),
+            description="MONTHLY SALARY",
+            amount=Decimal("100000.00"),
+            type="credit",
+            classification="income",
+            category="Income",
+            transaction_key="tx_key_income_cat_1",
+        )
+    )
+    db_session.commit()
+
+    summary = get_spending_summary(db_session, user)
+    assert summary["total_income"] == 100000.0
+
+    cf = get_monthly_cashflow(db_session, user, months=3)
+    assert cf["history"][-1]["income"] == 100000.0
+
+    resp = client.post("/ai/chat", json={"prompt": "What are my savings goals?"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["is_mock"] is True
+
+    detail = client.get(f"/ai/conversations/{body['conversation_id']}")
+    assert detail.status_code == 200
+    assistant_msgs = [m for m in detail.json()["messages"] if m["role"] == "assistant"]
+    assert len(assistant_msgs) == 1
+    assert assistant_msgs[0]["is_mock"] is True

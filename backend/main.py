@@ -708,36 +708,40 @@ def get_affordability_stress_test(
                 premiums_by_month[ym] += amount
             current = add_months(current, step_months)
 
-    # --- 2. Savings baseline from the most recent uploaded statement ---
-    latest_statement = (
-        db.query(Statement)
-        .filter(Statement.user_id == current_user.id)
-        .order_by(Statement.uploaded_at.desc())
-        .first()
-    )
+    # --- 2. Savings baseline from combined deduplicated statements ----------
+    combined_df = get_user_transactions(db, current_user.id, scope="all")
+    if combined_df.empty:
+        latest_statement = (
+            db.query(Statement)
+            .filter(Statement.user_id == current_user.id)
+            .order_by(Statement.uploaded_at.desc())
+            .first()
+        )
 
-    if latest_statement is None:
-        return {
-            "has_statement": False,
-            "message": "Upload a bank statement first - the stress test compares premiums against your actual savings from your statement.",
-            "months": [],
-            "average_monthly_savings": None,
-            "threshold_pct": round(AFFORDABILITY_THRESHOLD * 100),
-            "policies_counted": 0,
-            "tight_months_count": 0,
-        }
+        if latest_statement is None:
+            return {
+                "has_statement": False,
+                "message": "Upload a bank statement first - the stress test compares premiums against your actual savings from your statement.",
+                "months": [],
+                "average_monthly_savings": None,
+                "threshold_pct": round(AFFORDABILITY_THRESHOLD * 100),
+                "policies_counted": 0,
+                "tight_months_count": 0,
+            }
 
-    savings_summary = (latest_statement.result or {}).get("savings_summary") or {}
-    total_income = savings_summary.get("total_income") or 0.0
-    total_spend = savings_summary.get("total_spend") or 0.0
-
-    # A statement covers a period; convert to a monthly figure so premiums
-    # (which recur monthly/quarterly/yearly) compare against a monthly budget.
-    # We don't store the statement's period length, so assume it represents
-    # ~6 months of activity unless the data clearly says otherwise - see
-    # the "judgment calls" note in the summary.
-    STATEMENT_PERIOD_MONTHS = 6.0
-    average_monthly_savings = max(0.0, (total_income - total_spend) / STATEMENT_PERIOD_MONTHS)
+        savings_summary = (latest_statement.result or {}).get("savings_summary") or {}
+        total_income = savings_summary.get("total_income") or 0.0
+        total_spend = savings_summary.get("total_spend") or 0.0
+        STATEMENT_PERIOD_MONTHS = 6.0
+        average_monthly_savings = max(0.0, (total_income - total_spend) / STATEMENT_PERIOD_MONTHS)
+    else:
+        combined_savings = get_savings_summary(combined_df)
+        distinct_months = max(1, int(pd.to_datetime(combined_df["date"]).dt.to_period("M").nunique()))
+        average_monthly_savings = max(
+            0.0,
+            (float(combined_savings.get("total_income") or 0.0) - float(combined_savings.get("total_spend") or 0.0))
+            / distinct_months,
+        )
 
     months_out = []
     tight_count = 0

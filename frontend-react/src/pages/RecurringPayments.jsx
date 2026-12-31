@@ -1,12 +1,36 @@
-import { useState, useEffect, useCallback } from 'react'
-import AppShell from '../components/AppShell'
-import { Card, Skeleton, ConfirmModal, EmptyState } from '../components/UI'
+import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../api'
+import AppShell from '../components/AppShell'
+import {
+  CheckIcon,
+  PencilIcon,
+  PlusIcon,
+  RecurringIcon,
+  TrashIcon,
+  XIcon,
+} from '../components/Icons'
+import { useToast } from '../components/ToastContext'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyPanel,
+  ErrorPanel,
+  FieldGroup,
+  IconButton,
+  Input,
+  MetricCard,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonBlock,
+  SurfaceCard,
+} from '../components/ds'
 import { formatINR } from '../utils/format'
 
 const CATEGORIES = [
   'Bills', 'Entertainment', 'Utilities', 'Food', 'Shopping',
-  'Health', 'Education', 'Transport', 'Insurance', 'Other'
+  'Health', 'Education', 'Transport', 'Insurance', 'Other',
 ]
 
 const FREQUENCIES = [
@@ -17,6 +41,7 @@ const FREQUENCIES = [
 ]
 
 export default function RecurringPayments() {
+  const toast = useToast()
   const [data, setData] = useState({
     total_monthly_commitment: '0.00',
     active_count: 0,
@@ -29,17 +54,14 @@ export default function RecurringPayments() {
   const [scanning, setScanning] = useState(false)
   const [scanMessage, setScanMessage] = useState(null)
 
-  // Filter tab: 'active', 'detected', 'all'
   const [filterTab, setFilterTab] = useState('active')
 
-  // Modals
   const [modalOpen, setModalOpen] = useState(false)
   const [editingPayment, setEditingPayment] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
   const [actionError, setActionError] = useState(null)
 
-  // Form states
   const [name, setName] = useState('')
   const [category, setCategory] = useState('Bills')
   const [amount, setAmount] = useState('')
@@ -87,20 +109,18 @@ export default function RecurringPayments() {
           setLoading(false)
         }
       })
-
     return () => {
       ignore = true
     }
   }, [])
 
-  // Trigger scan
   async function handleScan() {
     try {
       setScanning(true)
       setScanMessage(null)
       const res = await api('/recurring/scan', { method: 'POST' })
       setScanMessage(
-        `Scan complete: ${res.new_detected} new subscriptions detected, ${res.updated} updated.`
+        `Scan complete: ${res.new_detected} new subscriptions detected, ${res.updated} updated.`,
       )
       fetchRecurring()
     } catch (err) {
@@ -110,7 +130,6 @@ export default function RecurringPayments() {
     }
   }
 
-  // Open Create Modal
   function handleOpenCreate() {
     setEditingPayment(null)
     setName('')
@@ -123,7 +142,6 @@ export default function RecurringPayments() {
     setModalOpen(true)
   }
 
-  // Open Edit Modal
   function handleOpenEdit(item) {
     setEditingPayment(item)
     setName(item.name)
@@ -136,7 +154,6 @@ export default function RecurringPayments() {
     setModalOpen(true)
   }
 
-  // Save (Create or Update)
   async function handleSave(e) {
     e.preventDefault()
     try {
@@ -153,15 +170,11 @@ export default function RecurringPayments() {
       }
 
       if (editingPayment) {
-        await api(`/recurring/${editingPayment.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        })
+        await api(`/recurring/${editingPayment.id}`, { method: 'PUT', body: payload })
+        toast.success('Recurring payment updated')
       } else {
-        await api('/recurring', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        })
+        await api('/recurring', { method: 'POST', body: payload })
+        toast.success('Recurring payment added')
       }
 
       setModalOpen(false)
@@ -173,10 +186,10 @@ export default function RecurringPayments() {
     }
   }
 
-  // Status transitions
   async function handleConfirm(id) {
     try {
       await api(`/recurring/${id}/confirm`, { method: 'POST' })
+      toast.success('Subscription confirmed')
       fetchRecurring()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to confirm subscription')
@@ -186,6 +199,7 @@ export default function RecurringPayments() {
   async function handleReject(id) {
     try {
       await api(`/recurring/${id}/reject`, { method: 'POST' })
+      toast.success('Candidate dismissed')
       fetchRecurring()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to reject subscription')
@@ -196,18 +210,19 @@ export default function RecurringPayments() {
     try {
       const endpoint = item.status === 'inactive' ? `/recurring/${item.id}/resume` : `/recurring/${item.id}/pause`
       await api(endpoint, { method: 'POST' })
+      toast.success(item.status === 'inactive' ? 'Subscription resumed' : 'Subscription paused')
       fetchRecurring()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to update status')
     }
   }
 
-  // Delete
   async function handleDelete() {
     if (!deleteTarget) return
     try {
       setActionLoading(true)
       await api(`/recurring/${deleteTarget.id}`, { method: 'DELETE' })
+      toast.success('Recurring payment deleted')
       setDeleteTarget(null)
       fetchRecurring()
     } catch (err) {
@@ -217,7 +232,6 @@ export default function RecurringPayments() {
     }
   }
 
-  // Filter items
   const displayedItems = (data.items || []).filter((item) => {
     if (filterTab === 'active') return item.status === 'confirmed'
     if (filterTab === 'detected') return item.status === 'detected'
@@ -225,396 +239,287 @@ export default function RecurringPayments() {
   })
 
   return (
-    <AppShell>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Recurring Payments & Subscriptions</h1>
-            <p className="text-sm text-gray-400 mt-1">
-              Track subscriptions, monitor estimated monthly commitments, and foresee upcoming bills.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleScan}
-              disabled={scanning}
-              className="px-4 py-2 bg-navy-light text-mint border border-mint/30 font-semibold text-sm rounded-xl hover:bg-mint/10 transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              {scanning ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-mint border-t-transparent rounded-full animate-spin" />
-                  <span>Scanning...</span>
-                </>
-              ) : (
-                <>
-                  <span>⚡ Scan History</span>
-                </>
-              )}
-            </button>
-
-            <button
-              onClick={handleOpenCreate}
-              className="px-4 py-2 bg-mint text-navy font-semibold text-sm rounded-xl hover:bg-mint/90 transition-colors shadow-sm"
-            >
-              + Add Recurring
-            </button>
-          </div>
-        </div>
+    <AppShell surface="light">
+      <div className="max-w-[1380px] mx-auto space-y-6">
+        <PageHeader
+          title="Recurring Payments & Subscriptions"
+          description="Track active subscriptions, normalized monthly commitments, and upcoming due dates."
+          actions={
+            <>
+              <Button variant="secondary" onClick={handleScan} disabled={scanning}>
+                <RecurringIcon className={`w-4 h-4 ${scanning ? 'animate-spin' : ''}`} />
+                <span>{scanning ? 'Scanning...' : 'Scan History'}</span>
+              </Button>
+              <Button onClick={handleOpenCreate}>
+                <PlusIcon className="w-4 h-4" />
+                <span>Add Recurring</span>
+              </Button>
+            </>
+          }
+        />
 
         {scanMessage && (
-          <div className="p-3 bg-mint/10 border border-mint/30 rounded-xl text-mint text-xs flex items-center justify-between">
+          <div className="rounded-xl border border-[#047857]/25 bg-[#E7F5EE] px-4 py-2.5 text-xs text-[#064E3B] flex items-center justify-between gap-2">
             <span>{scanMessage}</span>
-            <button onClick={() => setScanMessage(null)} className="text-gray-400 hover:text-white">✕</button>
+            <IconButton label="Dismiss scan message" onClick={() => setScanMessage(null)}>
+              <XIcon className="w-3.5 h-3.5" />
+            </IconButton>
           </div>
         )}
 
-        {error && (
-          <div className="p-4 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-sm">
-            {error}
-          </div>
-        )}
+        {error && <ErrorPanel message={error} />}
 
-        {/* Summary KPIs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card>
-            <div className="text-xs font-medium text-gray-400 uppercase tracking-wider">Monthly Commitment</div>
-            <div className="text-2xl font-bold text-mint mt-1">{formatINR(data.total_monthly_commitment)}</div>
-            <div className="text-xs text-gray-500 mt-1">Across all confirmed subscriptions</div>
-          </Card>
-
-          <Card>
-            <div className="text-xs font-medium text-gray-400 uppercase tracking-wider">Active Subscriptions</div>
-            <div className="text-2xl font-bold text-white mt-1">{data.active_count}</div>
-            <div className="text-xs text-gray-500 mt-1">Confirmed recurring payments</div>
-          </Card>
-
-          <Card>
-            <div className="text-xs font-medium text-gray-400 uppercase tracking-wider">Pending Review</div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">{data.detected_count}</div>
-            <div className="text-xs text-gray-500 mt-1">Auto-detected candidates to verify</div>
-          </Card>
-
-          <Card>
-            <div className="text-xs font-medium text-gray-400 uppercase tracking-wider">Bills in Next 30 Days</div>
-            <div className="text-2xl font-bold text-white mt-1">{(data.upcoming_payments || []).length}</div>
-            <div className="text-xs text-gray-500 mt-1">Due within the upcoming month</div>
-          </Card>
+          <MetricCard
+            label="Monthly Commitment"
+            value={formatINR(data.total_monthly_commitment)}
+            tone="positive"
+            subtext="Normalized across confirmed subscriptions"
+          />
+          <MetricCard
+            label="Active Subscriptions"
+            value={data.active_count}
+            subtext="Confirmed recurring payments"
+          />
+          <MetricCard
+            label="Pending Review"
+            value={data.detected_count}
+            tone={data.detected_count > 0 ? 'warning' : 'default'}
+            subtext="Auto-detected candidates to verify"
+          />
+          <MetricCard
+            label="Due in Next 30 Days"
+            value={(data.upcoming_payments || []).length}
+            subtext="Scheduled charges ahead"
+          />
         </div>
 
-        {/* Filter Tabs */}
-        <div className="flex items-center gap-2 border-b border-navy/60 pb-2">
+        {/* Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#E4E7EC] pb-3">
           <button
+            type="button"
             onClick={() => setFilterTab('active')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-              filterTab === 'active' ? 'bg-mint text-navy' : 'text-gray-400 hover:text-white'
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              filterTab === 'active'
+                ? 'bg-[#047857] text-white'
+                : 'bg-[#FFFFFF] border border-[#E4E7EC] text-[#667085] hover:text-[#172B26]'
             }`}
           >
             Active ({data.active_count})
           </button>
           <button
+            type="button"
             onClick={() => setFilterTab('detected')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
-              filterTab === 'detected' ? 'bg-amber-400 text-navy' : 'text-gray-400 hover:text-white'
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 ${
+              filterTab === 'detected'
+                ? 'bg-[#D97706] text-white'
+                : 'bg-[#FFFFFF] border border-[#E4E7EC] text-[#667085] hover:text-[#172B26]'
             }`}
           >
             <span>Detected Candidates</span>
             {data.detected_count > 0 && (
-              <span className="bg-amber-500/20 text-amber-300 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+              <span className="rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#F59E0B]/30 px-1.5 py-0.2 text-[10px] font-semibold">
                 {data.detected_count}
               </span>
             )}
           </button>
           <button
+            type="button"
             onClick={() => setFilterTab('all')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-              filterTab === 'all' ? 'bg-navy-light text-white' : 'text-gray-400 hover:text-white'
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+              filterTab === 'all'
+                ? 'bg-[#172B26] text-white'
+                : 'bg-[#FFFFFF] border border-[#E4E7EC] text-[#667085] hover:text-[#172B26]'
             }`}
           >
             All ({(data.items || []).length})
           </button>
         </div>
 
-        {/* List of Recurring Payments */}
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Skeleton className="h-44 rounded-2xl" />
-            <Skeleton className="h-44 rounded-2xl" />
-            <Skeleton className="h-44 rounded-2xl" />
+            <SkeletonBlock className="h-44" />
+            <SkeletonBlock className="h-44" />
+            <SkeletonBlock className="h-44" />
           </div>
         ) : displayedItems.length === 0 ? (
-          <Card>
-            <EmptyState
-              title={
-                filterTab === 'detected'
-                  ? 'No Detected Subscriptions'
-                  : 'No Recurring Payments Added'
-              }
+          <SurfaceCard>
+            <EmptyPanel
+              icon={<RecurringIcon className="w-5 h-5" />}
+              title={filterTab === 'detected' ? 'No Detected Subscriptions' : 'No Recurring Payments Added'}
               description={
                 filterTab === 'detected'
-                  ? 'Click "Scan History" above to scan previous statement transactions for repeated charges like Netflix, Spotify, or gym dues.'
-                  : 'Add your recurring bills and subscriptions or scan statement history to track monthly commitments.'
+                  ? 'Click "Scan History" above to detect repeating merchant charges automatically.'
+                  : 'Add recurring bills and subscriptions or scan statement history to track monthly commitments.'
               }
-              action={
-                <button
-                  onClick={handleScan}
-                  className="px-5 py-2.5 bg-mint text-navy font-semibold text-sm rounded-xl hover:bg-mint/90 transition-colors shadow-sm"
-                >
-                  Scan Statement History
-                </button>
-              }
+              action={<Button onClick={handleScan}>Scan Statement History</Button>}
             />
-          </Card>
+          </SurfaceCard>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {displayedItems.map((item) => {
               const isDetected = item.status === 'detected'
               const isInactive = item.status === 'inactive'
+              const statusVariant =
+                item.status === 'confirmed' ? 'primary' : item.status === 'detected' ? 'warning' : 'neutral'
 
               return (
-                <Card key={item.id} className={`flex flex-col justify-between ${isInactive ? 'opacity-60' : ''}`}>
+                <SurfaceCard
+                  key={item.id}
+                  className={`flex flex-col justify-between ${isInactive ? 'opacity-65' : ''}`}
+                  bodyClassName="flex flex-col justify-between h-full"
+                >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-white text-base truncate">{item.name}</h3>
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-[#172B26] text-base truncate">{item.name}</h3>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs text-mint/80 bg-mint/10 px-2 py-0.5 rounded-full font-medium">
-                            {item.category}
-                          </span>
-                          <span className="text-xs text-gray-400 capitalize">
-                            • {item.frequency}
-                          </span>
+                          <Badge variant="neutral">{item.category}</Badge>
+                          <span className="text-xs text-[#667085] capitalize">· {item.frequency}</span>
                         </div>
                       </div>
-
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                        item.status === 'confirmed'
-                          ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-                          : item.status === 'detected'
-                          ? 'text-amber-400 bg-amber-500/10 border-amber-500/30'
-                          : 'text-gray-400 bg-gray-500/10 border-gray-500/30'
-                      }`}>
-                        {item.status.toUpperCase()}
-                      </span>
+                      <Badge variant={statusVariant}>{item.status.toUpperCase()}</Badge>
                     </div>
 
-                    {item.notes && (
-                      <p className="text-xs text-gray-400 mt-2 line-clamp-1">{item.notes}</p>
-                    )}
+                    {item.notes && <p className="text-xs text-[#667085] mt-2 line-clamp-1">{item.notes}</p>}
 
                     <div className="mt-4 flex items-baseline justify-between">
-                      <span className="text-xs text-gray-400">Amount:</span>
-                      <span className="text-xl font-bold text-white">{formatINR(item.average_amount)}</span>
+                      <span className="text-xs text-[#667085]">Amount</span>
+                      <span className="text-xl font-semibold text-[#172B26] tabular-nums">{formatINR(item.average_amount)}</span>
                     </div>
 
                     {item.next_expected_date && (
-                      <div className="mt-2 text-xs text-gray-400 flex items-center justify-between">
-                        <span>Next Due:</span>
-                        <span className="font-medium text-gray-200">{item.next_expected_date}</span>
+                      <div className="mt-1.5 text-xs text-[#667085] flex items-center justify-between tabular-nums">
+                        <span>Next Due</span>
+                        <span className="font-medium text-[#172B26]">{item.next_expected_date}</span>
                       </div>
                     )}
 
                     {item.occurrence_count > 1 && (
-                      <div className="mt-1 text-[11px] text-gray-500">
+                      <p className="mt-1.5 text-[11px] text-[#667085]">
                         Observed {item.occurrence_count} times in transactions
-                      </div>
+                      </p>
                     )}
                   </div>
 
-                  {/* Actions */}
-                  <div className="mt-5 pt-3 border-t border-navy/60 flex items-center justify-between gap-2">
+                  <div className="mt-5 pt-3 border-t border-[#E4E7EC] flex items-center justify-between gap-2">
                     {isDetected ? (
                       <div className="flex items-center gap-2 w-full">
-                        <button
-                          onClick={() => handleConfirm(item.id)}
-                          className="flex-1 py-1.5 bg-emerald-500 text-white font-semibold text-xs rounded-lg hover:bg-emerald-600 transition-colors shadow-sm"
-                        >
-                          ✓ Confirm
-                        </button>
-                        <button
-                          onClick={() => handleReject(item.id)}
-                          className="px-3 py-1.5 bg-navy text-gray-400 hover:text-rose-400 font-semibold text-xs rounded-lg transition-colors border border-navy/60"
-                        >
+                        <Button size="sm" className="flex-1" onClick={() => handleConfirm(item.id)}>
+                          <CheckIcon className="w-3.5 h-3.5" />
+                          <span>Confirm</span>
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => handleReject(item.id)}>
                           Dismiss
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       <>
-                        <button
-                          onClick={() => handleTogglePause(item)}
-                          className="text-xs text-gray-400 hover:text-white px-2 py-1 rounded bg-navy/60 border border-navy/60"
-                        >
+                        <Button size="sm" variant="secondary" onClick={() => handleTogglePause(item)}>
                           {isInactive ? 'Resume' : 'Pause'}
-                        </button>
-
+                        </Button>
                         <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => handleOpenEdit(item)}
-                            className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-navy transition-colors text-xs"
-                            title="Edit"
-                          >
-                            ✎
-                          </button>
-                          <button
+                          <IconButton label={`Edit ${item.name}`} onClick={() => handleOpenEdit(item)}>
+                            <PencilIcon className="w-3.5 h-3.5" />
+                          </IconButton>
+                          <IconButton
+                            label={`Delete ${item.name}`}
+                            variant="danger-outline"
+                            className="border-0"
                             onClick={() => setDeleteTarget(item)}
-                            className="p-1.5 text-rose-400 hover:text-white rounded-lg hover:bg-rose-500/20 transition-colors text-xs"
-                            title="Delete"
                           >
-                            ✕
-                          </button>
+                            <TrashIcon className="w-3.5 h-3.5" />
+                          </IconButton>
                         </div>
                       </>
                     )}
                   </div>
-                </Card>
+                </SurfaceCard>
               )
             })}
           </div>
         )}
-
-        {/* Create / Edit Modal */}
-        {modalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <div className="bg-navy-light border border-navy/60 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-              <div className="flex items-center justify-between pb-3 border-b border-navy/60">
-                <h3 className="text-lg font-bold text-white">
-                  {editingPayment ? 'Edit Recurring Payment' : 'New Recurring Payment'}
-                </h3>
-                <button onClick={() => setModalOpen(false)} className="text-gray-400 hover:text-white">
-                  ✕
-                </button>
-              </div>
-
-              <form onSubmit={handleSave} className="py-4 space-y-4">
-                {actionError && (
-                  <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
-                    {actionError}
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                    Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Netflix, Wifi Bill, Gym"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                      Amount (₹) *
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="1"
-                      required
-                      placeholder="e.g. 649"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                      Frequency
-                    </label>
-                    <select
-                      value={frequency}
-                      onChange={(e) => setFrequency(e.target.value)}
-                      className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    >
-                      {FREQUENCIES.map((f) => (
-                        <option key={f.value} value={f.value}>{f.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                      Category
-                    </label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    >
-                      {CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                      Next Due Date
-                    </label>
-                    <input
-                      type="date"
-                      value={nextExpectedDate}
-                      onChange={(e) => setNextExpectedDate(e.target.value)}
-                      className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-1">
-                    Notes
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Optional notes"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="w-full bg-navy border border-navy/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-mint"
-                  />
-                </div>
-
-                <div className="pt-3 flex justify-end gap-3 border-t border-navy/60">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="px-4 py-2 text-sm font-semibold text-gray-300 hover:text-white"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="px-5 py-2 bg-mint text-navy font-semibold text-sm rounded-xl hover:bg-mint/90 transition-colors disabled:opacity-50"
-                  >
-                    {actionLoading ? 'Saving...' : 'Save Payment'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* Delete Confirm Modal */}
-        <ConfirmModal
-          open={!!deleteTarget}
-          title="Delete Recurring Payment"
-          message={`Are you sure you want to remove "${deleteTarget?.name}"?`}
-          confirmLabel="Delete"
-          danger={true}
-          onConfirm={handleDelete}
-          onCancel={() => setDeleteTarget(null)}
-        />
       </div>
+
+      {/* Create / Edit Modal */}
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingPayment ? 'Edit Recurring Payment' : 'New Recurring Payment'}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          {actionError && <ErrorPanel message={actionError} />}
+          <FieldGroup label="Name" htmlFor="rec-name" required>
+            <Input
+              id="rec-name"
+              type="text"
+              required
+              placeholder="e.g. Netflix, Wifi Bill, Gym"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </FieldGroup>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Amount (₹)" htmlFor="rec-amount" required>
+              <Input
+                id="rec-amount"
+                type="number"
+                step="0.01"
+                min="1"
+                required
+                placeholder="e.g. 649"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+            </FieldGroup>
+            <FieldGroup label="Frequency" htmlFor="rec-freq">
+              <Select id="rec-freq" value={frequency} onChange={(e) => setFrequency(e.target.value)}>
+                {FREQUENCIES.map((f) => (
+                  <option key={f.value} value={f.value}>{f.label}</option>
+                ))}
+              </Select>
+            </FieldGroup>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldGroup label="Category" htmlFor="rec-cat">
+              <Select id="rec-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </Select>
+            </FieldGroup>
+            <FieldGroup label="Next Due Date" htmlFor="rec-date">
+              <Input id="rec-date" type="date" value={nextExpectedDate} onChange={(e) => setNextExpectedDate(e.target.value)} />
+            </FieldGroup>
+          </div>
+          <FieldGroup label="Notes" htmlFor="rec-notes">
+            <Input
+              id="rec-notes"
+              type="text"
+              placeholder="Optional notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </FieldGroup>
+          <div className="pt-3 flex justify-end gap-2.5 border-t border-[#E4E7EC]">
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>Cancel</Button>
+            <Button type="submit" disabled={actionLoading}>
+              {actionLoading ? 'Saving...' : 'Save Payment'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Recurring Payment"
+        message={deleteTarget ? `Are you sure you want to remove "${deleteTarget.name}"?` : ''}
+        confirmLabel="Delete"
+        danger
+        onConfirm={handleDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </AppShell>
   )
 }
-

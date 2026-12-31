@@ -41,6 +41,7 @@ class OrchestrationResult:
     content: str
     tool_executions: List[Dict[str, Any]] = field(default_factory=list)
     is_safe: bool = True
+    is_mock: bool = False
     error: Optional[str] = None
 
 
@@ -62,6 +63,7 @@ def run_copilot_turn(
         )
 
     llm = provider or get_llm_provider()
+    using_mock = bool(getattr(llm, "is_mock", False))
     messages: List[Dict[str, Any]] = []
 
     # 2. Append prior conversation history if provided
@@ -90,6 +92,7 @@ def run_copilot_turn(
                     "I encountered an error communicating with the AI service. Please try again shortly."
                 ),
                 is_safe=True,
+                is_mock=using_mock,
                 error=str(exc),
             )
 
@@ -100,9 +103,36 @@ def run_copilot_turn(
                 content=attach_disclaimer(final_content),
                 tool_executions=tool_executions_log,
                 is_safe=True,
+                is_mock=using_mock,
             )
 
         # Execute requested tools
+        assistant_tool_msg: Dict[str, Any] = {
+            "role": "assistant",
+            "content": res.content
+            or ", ".join(
+                f"[Called tool {tc.name} with {json.dumps(tc.arguments)}]"
+                for tc in res.tool_calls
+            ),
+            "tool_calls": [
+                {
+                    "id": tc.call_id,
+                    "name": tc.name,
+                    "arguments": tc.arguments,
+                }
+                for tc in res.tool_calls
+            ],
+        }
+        if res.raw_response:
+            raw_parts = (
+                res.raw_response.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts")
+            )
+            if isinstance(raw_parts, list) and raw_parts:
+                assistant_tool_msg["gemini_parts"] = raw_parts
+        messages.append(assistant_tool_msg)
+
         for tc in res.tool_calls:
             tool_res = execute_tool(
                 name=tc.name,
@@ -116,13 +146,9 @@ def run_copilot_turn(
                 "result": tool_res,
             })
 
-            # Append assistant's tool call and the execution result back into message thread
-            messages.append({
-                "role": "assistant",
-                "content": f"[Called tool {tc.name} with {json.dumps(tc.arguments)}]",
-            })
             messages.append({
                 "role": "tool",
+                "tool_call_id": tc.call_id,
                 "name": tc.name,
                 "content": json.dumps(tool_res),
             })
@@ -134,5 +160,6 @@ def run_copilot_turn(
         ),
         tool_executions=tool_executions_log,
         is_safe=True,
+        is_mock=using_mock,
     )
 

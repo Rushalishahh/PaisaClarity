@@ -20,17 +20,10 @@ test.describe('PaisaClarity Full Browser End-to-End Suite', () => {
     await page.fill('input[type="password"]', testUser.password);
     await page.click('button[type="submit"]');
 
-    // Wait for redirect to login or dashboard
-    await page.waitForTimeout(1000);
-    if (page.url().includes('/login')) {
-      await page.fill('input[type="email"]', testUser.email);
-      await page.fill('input[type="password"]', testUser.password);
-      await page.click('button[type="submit"]');
-    }
-
-    // Flow 2: Dashboard Loading
-    await expect(page).toHaveURL(/.*(\/dashboard|\/)/);
+    // Standalone signup redirects directly to /dashboard with empty onboarding state
+    await page.waitForURL(/.*\/dashboard/, { timeout: 10000 });
     await expect(page.locator('text=Dashboard').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=0 transactions')).toBeVisible({ timeout: 10000 });
 
     // Flow 3: Navigate to Accounts & Create Account
     await page.goto('/accounts');

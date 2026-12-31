@@ -37,10 +37,11 @@ def get_uncategorized_summary(df):
             "message": "No uncategorized transactions."
         }
 
+    tx_word = "transaction" if len(other_df) == 1 else "transactions"
     return {
         "count": len(other_df),
         "total_amount": round(other_df["amount"].sum(), 2),
-        "message": f"{len(other_df)} uncategorized transactions "
+        "message": f"{len(other_df)} uncategorized {tx_word} "
                    f"(₹{round(other_df['amount'].sum(), 2)}) — mostly cheque payments "
                    f"without a clear description. Consider labeling these manually."
     }

@@ -200,6 +200,8 @@ def get_financial_report_summary(
         .all()
     )
     verified_liquid_balance = Decimal("0.00")
+    verified_liabilities = Decimal("0.00")
+    verified_account_net_worth = Decimal("0.00")
     unreconciled_placeholder_balance = Decimal("0.00")
     account_items = []
 
@@ -214,9 +216,13 @@ def get_financial_report_summary(
             "balance": balance_val,
         }
         account_items.append(acc_info)
-        if acc.is_reconciled and acc.account_type in ("savings", "current", "checking"):
+        if acc.is_reconciled and acc.account_type != "imported":
             if calc_bal is not None:
-                verified_liquid_balance += calc_bal
+                verified_account_net_worth += calc_bal
+                if acc.account_type in ("savings", "current", "checking", "wallet"):
+                    verified_liquid_balance += calc_bal
+                elif acc.account_type in ("credit_card", "loan") and calc_bal < Decimal("0.00"):
+                    verified_liabilities += abs(calc_bal)
         elif not acc.is_reconciled:
             # For unreconciled/imported accounts, track placeholder balance
             opening = acc.opening_balance if acc.opening_balance is not None else Decimal("0.00")
@@ -254,7 +260,7 @@ def get_financial_report_summary(
         tot_target += Decimal(str(gm.target_amount))
         tot_saved += Decimal(str(gm.total_saved))
 
-    # 5. Recurring payment commitments
+    # 5. Recurring payment commitments (confirmed monthly-normalized matches /recurring)
     recurring = (
         db.query(RecurringPayment)
         .filter(
@@ -263,8 +269,24 @@ def get_financial_report_summary(
         )
         .all()
     )
+
+    def _to_monthly(amt: Decimal, freq: str | None) -> Decimal:
+        f = (freq or "monthly").lower()
+        if f == "weekly":
+            return (amt * Decimal("4.33")).quantize(Decimal("0.01"))
+        if f == "quarterly":
+            return (amt / Decimal("3")).quantize(Decimal("0.01"))
+        if f == "yearly":
+            return (amt / Decimal("12")).quantize(Decimal("0.01"))
+        return amt.quantize(Decimal("0.01"))
+
     tot_monthly_recurring = sum(
-        (Decimal(str(r.average_amount)) for r in recurring), Decimal("0.00")
+        (_to_monthly(Decimal(str(r.average_amount)), r.frequency) for r in recurring if r.status == "confirmed"),
+        Decimal("0.00"),
+    )
+    detected_monthly_commitment = sum(
+        (_to_monthly(Decimal(str(r.average_amount)), r.frequency) for r in recurring if r.status == "detected"),
+        Decimal("0.00"),
     )
     confirmed_count = sum(1 for r in recurring if r.status == "confirmed")
     detected_count = sum(1 for r in recurring if r.status == "detected")
@@ -303,9 +325,11 @@ def get_financial_report_summary(
         "monthly_trends": sorted_months,
         "net_worth": {
             "verified_liquid_balance": float(verified_liquid_balance),
+            "verified_account_net_worth": float(verified_account_net_worth),
+            "total_liabilities": float(verified_liabilities),
             "unreconciled_placeholder_balance": float(unreconciled_placeholder_balance),
             "total_investments": float(tot_invested),
-            "estimated_verified_net_worth": float(verified_liquid_balance + tot_invested),
+            "estimated_verified_net_worth": float(verified_liquid_balance + tot_invested - verified_liabilities),
             "accounts": account_items,
         },
         "budgets": budget_items,
@@ -317,6 +341,7 @@ def get_financial_report_summary(
         },
         "recurring_payments": {
             "total_monthly_commitment": float(tot_monthly_recurring),
+            "detected_monthly_commitment": float(detected_monthly_commitment),
             "confirmed_count": confirmed_count,
             "detected_count": detected_count,
             "total_count": len(recurring),

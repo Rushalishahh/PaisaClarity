@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 import pytest
 from database import (
     get_environment,
@@ -173,5 +174,5 @@ def test_development_allows_sqlite_fallback(tmp_path, monkeypatch, caplog):
     assert eng.url.drivername == "sqlite"
     # Ensure fallback file was created in tmp_path, not in the repo
     expected_db = tmp_path / "finance.db"
-    assert str(tmp_path) in str(eng.url)
+    assert eng.url.database is not None and Path(eng.url.database) == expected_db
     assert dev_secret_pw not in caplog.text
