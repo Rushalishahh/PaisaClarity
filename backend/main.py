@@ -62,7 +62,7 @@ from ai_routes import router as ai_router
 from reporting_routes import router as reporting_router
 from auth_dependency import get_current_user
 from backfill import ingest_statement_transactions
-from database import get_db, Base, engine
+from database import get_db, get_environment, Base, engine
 import models
 from models import User, Statement, Investment, FinancialAccount
 from schemas import InvestmentCreate, InvestmentUpdate
@@ -72,10 +72,12 @@ from contextlib import asynccontextmanager
 
 def should_auto_create_tables() -> bool:
     """Check whether SQLAlchemy Base.metadata.create_all() should run at startup.
-    Defaults to true to preserve existing behaviour. In production with strict
-    Alembic migrations, set AUTO_CREATE_TABLES=false to avoid startup DDL overhead."""
-    val = os.getenv("AUTO_CREATE_TABLES", "true").strip().lower()
-    return val in ("true", "1", "yes")
+    Defaults to true in development/test and false in production so Alembic migrations
+    remain authoritative in production unless explicitly overridden."""
+    raw = os.getenv("AUTO_CREATE_TABLES")
+    if raw is None or not raw.strip():
+        return get_environment() != "production"
+    return raw.strip().lower() in ("true", "1", "yes")
 
 
 @asynccontextmanager
@@ -84,7 +86,13 @@ async def lifespan(app: FastAPI):
         Base.metadata.create_all(bind=engine)
     yield
 
-app = FastAPI(lifespan=lifespan)
+_is_prod = get_environment() == "production"
+app = FastAPI(
+    lifespan=lifespan,
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
+)
 
 # Rate limiting with SlowAPI: protects sensitive endpoints (login, signup) against brute force.
 app.state.limiter = limiter
@@ -106,6 +114,10 @@ ALLOWED_ORIGINS = [
     for origin in os.getenv("ALLOWED_ORIGINS", _default_origins).split(",")
     if origin.strip()
 ]
+if _is_prod and "*" in ALLOWED_ORIGINS:
+    raise RuntimeError(
+        "Wildcard '*' in ALLOWED_ORIGINS is prohibited in production when allow_credentials=True."
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -114,6 +126,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if get_environment() == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 # Auth endpoints: /auth/signup, /auth/login
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -250,20 +275,28 @@ def _ingest_error_response(err: IngestError) -> JSONResponse:
     return JSONResponse(status_code=err.http_status, content={"detail": err.to_payload()})
 
 
+UPLOAD_CHUNK_BYTES = 1024 * 1024  # 1 MB chunks
+
+
 async def _read_upload(file: UploadFile):
-    """Read + size-cap an upload. 10 MB enforced while reading, before parsing."""
-    contents = await file.read()
-    if len(contents) > MAX_FILE_BYTES:
-        raise HTTPException(status_code=413, detail={
-            "code": "file_too_large",
-            "message": "File is larger than the 10 MB limit.",
-        })
-    if not contents:
+    """Read + size-cap an upload incrementally. Enforces 10 MB while reading, before parsing."""
+    buf = bytearray()
+    while True:
+        chunk = await file.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > MAX_FILE_BYTES:
+            raise HTTPException(status_code=413, detail={
+                "code": "file_too_large",
+                "message": "File is larger than the 10 MB limit.",
+            })
+    if not buf:
         raise HTTPException(status_code=422, detail={
             "code": "corrupt_file",
             "message": "The uploaded file is empty.",
         })
-    return contents
+    return bytes(buf)
 
 
 def _parse_column_mapping(column_mapping: str | None):
@@ -502,20 +535,23 @@ async def upload_statement(
                 "earlier statements - excluded from combined (scope=all) totals."
             )
 
-    # Persist this analysis so the user can see it again later without
-    # re-uploading. We link it to current_user via user_id - this is the
-    # foreign key relationship we set up in models.py.
+    # Persist statement + normalized Transaction rows atomically in a single DB transaction.
     statement_record = Statement(
         user_id=current_user.id,
         filename=file.filename,
         result=response,
     )
-    db.add(statement_record)
-    db.commit()
-    db.refresh(statement_record)  # populates statement_record.id and .uploaded_at from the DB
-
-    # Ingest statement transactions into normalized Transaction rows
-    ingest_statement_transactions(db, statement_record, account_id=account_id)
+    try:
+        db.add(statement_record)
+        db.flush()  # populates statement_record.id without committing yet
+        ingest_statement_transactions(
+            db, statement_record, account_id=account_id, auto_commit=False
+        )
+        db.commit()
+        db.refresh(statement_record)
+    except Exception:
+        db.rollback()
+        raise
 
     return response
 

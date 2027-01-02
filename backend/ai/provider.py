@@ -23,28 +23,41 @@ def _post_json_with_retry(
     headers: Dict[str, str],
     provider_label: str,
     attempts: int = 3,
-    timeout: float = 30.0,
+    timeout: float = 20.0,
 ) -> Dict[str, Any]:
-    """Post JSON to an upstream LLM endpoint, retrying only transient errors."""
+    """Post JSON to an upstream LLM endpoint, retrying only transient HTTP/network errors."""
     for attempt in range(attempts):
         try:
             with httpx.Client(timeout=timeout) as client:
                 resp = client.post(url, json=payload, headers=headers)
                 resp.raise_for_status()
-                return resp.json()
         except httpx.HTTPStatusError as exc:
             status_code = exc.response.status_code if exc.response is not None else 0
             if status_code not in _RETRYABLE_STATUS_CODES or attempt == attempts - 1:
                 raise RuntimeError(
                     f"{provider_label} API request failed after {attempt + 1} attempts: {str(exc)}"
                 ) from exc
-            time.sleep(1.5 * (attempt + 1))
-        except Exception as exc:
+            time.sleep(min(1.5 * (attempt + 1), 3.0))
+            continue
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
             if attempt == attempts - 1:
                 raise RuntimeError(
                     f"{provider_label} API request failed after {attempt + 1} attempts: {str(exc)}"
                 ) from exc
-            time.sleep(1.5 * (attempt + 1))
+            time.sleep(min(1.5 * (attempt + 1), 3.0))
+            continue
+        except Exception as exc:
+            raise RuntimeError(
+                f"{provider_label} API request failed: {str(exc)}"
+            ) from exc
+
+        # Do not retry permanent JSON/response parsing errors.
+        try:
+            return resp.json()
+        except Exception as exc:
+            raise RuntimeError(
+                f"{provider_label} API returned an invalid JSON response."
+            ) from exc
     raise RuntimeError(f"{provider_label} API request failed unexpectedly.")
 
 

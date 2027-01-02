@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -28,7 +29,11 @@ def signup(request: Request, user_data: UserSignup, db: Session = Depends(get_db
         full_name=user_data.full_name,
     )
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Email already registered")
     db.refresh(new_user)  # reload the object to get the auto-generated id
 
     # Log them in immediately after signup by returning a token

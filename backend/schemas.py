@@ -2,7 +2,21 @@ import datetime as dt
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional, List, Dict, Any
+import re
 from pydantic import BaseModel, EmailStr, model_validator, field_validator, ConfigDict, Field
+
+_SCHEME_CODE_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def _validate_scheme_code(v: str | None) -> str | None:
+    if v is None:
+        return None
+    cleaned = v.strip()
+    if not cleaned:
+        return None
+    if not _SCHEME_CODE_RE.match(cleaned) or ".." in cleaned:
+        raise ValueError("scheme_code must contain only letters, digits, '.', '_', or '-' (max 32 chars)")
+    return cleaned
 
 class UserSignup(BaseModel):
     email: EmailStr
@@ -56,6 +70,11 @@ class InvestmentCreate(BaseModel):
     maturity_date: date | None = None
     maturity_value: float | None = None
 
+    @field_validator("scheme_code")
+    @classmethod
+    def validate_scheme_code_create(cls, v: str | None) -> str | None:
+        return _validate_scheme_code(v)
+
     @model_validator(mode="after")
     def require_start_date_for_policy(self):
         # A policy without a start date can't have its premium history
@@ -82,6 +101,11 @@ class InvestmentUpdate(BaseModel):
     next_due_date: date | None = None
     maturity_date: date | None = None
     maturity_value: float | None = None
+
+    @field_validator("scheme_code")
+    @classmethod
+    def validate_scheme_code_update(cls, v: str | None) -> str | None:
+        return _validate_scheme_code(v)
 
 
 # ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 import json
 import logging
+import time
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from ai.guardrails import check_prompt_safety, attach_disclaimer
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_DEPTH = 5
+MAX_TURN_SECONDS = 60.0
 
 SYSTEM_PROMPT = """You are PaisaClarity Copilot, a trusted, intelligent, and secure personal finance assistant.
 Your goal is to help the user understand their finances, track budgets, analyze spending, manage savings goals,
@@ -76,8 +78,18 @@ def run_copilot_turn(
 
     tool_executions_log: List[Dict[str, Any]] = []
     depth = 0
+    started_at = time.monotonic()
 
     while depth < MAX_TOOL_DEPTH:
+        if depth > 0 and (time.monotonic() - started_at) >= MAX_TURN_SECONDS:
+            return OrchestrationResult(
+                content=attach_disclaimer(
+                    "I gathered partial data but reached the request time limit before finishing. Please try a narrower question."
+                ),
+                tool_executions=tool_executions_log,
+                is_safe=True,
+                is_mock=using_mock,
+            )
         depth += 1
         try:
             res = llm.generate_chat_turn(

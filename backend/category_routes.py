@@ -103,7 +103,7 @@ def create_categorization_rule(
     pattern_clean = rule_in.pattern.strip().upper()
     cat_name = rule_in.category_name.strip()
 
-    # Validate or resolve category_id
+    # Validate or resolve category_id (must be a system category or owned by current_user)
     cat = (
         db.query(Category)
         .filter(
@@ -112,7 +112,25 @@ def create_categorization_rule(
         )
         .first()
     )
-    cat_id = cat.id if cat else rule_in.category_id
+    if cat:
+        cat_id = cat.id
+    elif rule_in.category_id is not None:
+        owned_cat = (
+            db.query(Category)
+            .filter(
+                Category.id == rule_in.category_id,
+                or_(Category.is_system == True, Category.user_id == current_user.id),
+            )
+            .first()
+        )
+        if not owned_cat:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Category not found",
+            )
+        cat_id = owned_cat.id
+    else:
+        cat_id = None
 
     # Check for duplicate rule
     existing = (
