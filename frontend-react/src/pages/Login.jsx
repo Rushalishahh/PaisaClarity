@@ -6,10 +6,12 @@ import { getPostAuthDestination, getSafeReturnPath } from '../components/auth/au
 function Login() {
   const navigate = useNavigate()
   const location = useLocation()
-  const returnPath = getSafeReturnPath(location.state)
+  const nextParam = new URLSearchParams(location.search).get('next')
+  const effectiveState = location.state?.from ? location.state : nextParam ? { from: nextParam } : null
+  const returnPath = getSafeReturnPath(effectiveState)
 
   function handleSuccess() {
-    navigate(getPostAuthDestination(location.state), { replace: true })
+    navigate(getPostAuthDestination(effectiveState), { replace: true })
   }
 
   return (

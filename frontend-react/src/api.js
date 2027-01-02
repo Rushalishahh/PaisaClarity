@@ -61,7 +61,63 @@ async function parseErrorMessage(res) {
   return { data, message }
 }
 
-export async function api(path, { method = 'GET', body, params, headers = {} } = {}) {
+const DEFAULT_TIMEOUT_MS = 30000
+
+function redirectToLoginPreservingPath() {
+  localStorage.removeItem('token')
+  const loc = typeof window !== 'undefined' ? window.location : null
+  const pathname = loc?.pathname || ''
+  const search = loc?.search || ''
+  if (
+    pathname &&
+    pathname.startsWith('/') &&
+    !pathname.startsWith('//') &&
+    pathname !== '/' &&
+    pathname !== '/login' &&
+    pathname !== '/signup'
+  ) {
+    const next = encodeURIComponent(`${pathname}${search}`)
+    loc.assign(`/login?next=${next}`)
+    return
+  }
+  loc?.assign('/login')
+}
+
+function createRequestSignal(timeoutMs, externalSignal) {
+  const controller = new AbortController()
+  let timedOut = false
+  let timer = null
+
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
+
+  const onExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort()
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      if (timer) clearTimeout(timer)
+      if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort)
+    },
+  }
+}
+
+export async function api(
+  path,
+  { method = 'GET', body, params, headers = {}, timeout = DEFAULT_TIMEOUT_MS, signal } = {}
+) {
   const opts = { method, headers: { ...headers } }
 
   const token = localStorage.getItem('token')
@@ -74,17 +130,24 @@ export async function api(path, { method = 'GET', body, params, headers = {} } =
     opts.body = typeof body === 'string' ? body : JSON.stringify(body)
   }
 
+  const reqSignal = createRequestSignal(timeout, signal)
+  opts.signal = reqSignal.signal
+
   let res
   try {
     res = await fetch(buildRequestUrl(path, params), opts)
   } catch {
+    if (reqSignal.didTimeout()) {
+      throw new ApiError('Request timed out — please try again.', 408, null)
+    }
     throw new ApiError('Cannot reach the server — is the backend running?', 0, null)
+  } finally {
+    reqSignal.cleanup()
   }
 
   const isAuthAttempt = path.startsWith('/auth/login') || path.startsWith('/auth/signup')
   if (res.status === 401 && !isAuthAttempt) {
-    localStorage.removeItem('token')
-    window.location.assign('/login')
+    redirectToLoginPreservingPath()
     throw new ApiError('Session expired — please log in again.', 401, null)
   }
 
@@ -103,21 +166,30 @@ export async function api(path, { method = 'GET', body, params, headers = {} } =
   return data
 }
 
-export async function apiDownload(path, { params, headers = {} } = {}) {
+export async function apiDownload(
+  path,
+  { params, headers = {}, timeout = DEFAULT_TIMEOUT_MS, signal } = {}
+) {
   const reqHeaders = { ...headers }
   const token = localStorage.getItem('token')
   if (token) reqHeaders.Authorization = `Bearer ${token}`
 
+  const reqSignal = createRequestSignal(timeout, signal)
+
   let res
   try {
-    res = await fetch(buildRequestUrl(path, params), { headers: reqHeaders })
+    res = await fetch(buildRequestUrl(path, params), { headers: reqHeaders, signal: reqSignal.signal })
   } catch {
+    if (reqSignal.didTimeout()) {
+      throw new ApiError('Request timed out — please try again.', 408, null)
+    }
     throw new ApiError('Cannot reach the server — is the backend running?', 0, null)
+  } finally {
+    reqSignal.cleanup()
   }
 
   if (res.status === 401) {
-    localStorage.removeItem('token')
-    window.location.assign('/login')
+    redirectToLoginPreservingPath()
     throw new ApiError('Session expired — please log in again.', 401, null)
   }
 
