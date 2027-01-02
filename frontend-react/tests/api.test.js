@@ -206,3 +206,35 @@ test('apiDownload attaches token, appends query params, parses filename, and han
   assert.deepEqual(dlRedirects, ['/login'])
   assert.equal(globalThis.localStorage.getItem('token'), null)
 })
+
+test('api times out hung requests with status 408 using AbortController', async () => {
+  setupBrowserGlobals(
+    (_url, opts) =>
+      new Promise((_resolve, reject) => {
+        opts.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      })
+  )
+
+  await assert.rejects(
+    () => api('/slow-endpoint', { timeout: 25 }),
+    (err) => err instanceof ApiError && err.status === 408 && /timed out/i.test(err.message)
+  )
+})
+
+test('api preserves protected pathname as ?next= on 401 redirect', async () => {
+  const { storage, assignedUrls } = setupBrowserGlobals(async () => ({
+    ok: false,
+    status: 401,
+    json: async () => ({ detail: 'Expired' }),
+  }))
+  globalThis.window.location.pathname = '/budgets'
+  globalThis.window.location.search = '?month=12'
+  storage.set('token', 'old-token')
+
+  await assert.rejects(
+    () => api('/budgets'),
+    (err) => err instanceof ApiError && err.status === 401
+  )
+  assert.equal(globalThis.localStorage.getItem('token'), null)
+  assert.equal(assignedUrls[0], '/login?next=%2Fbudgets%3Fmonth%3D12')
+})

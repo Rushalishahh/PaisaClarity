@@ -4,12 +4,12 @@ import calendar
 import datetime as dt
 from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from auth_dependency import get_current_user
 from database import get_db
-from models import User, Budget, BudgetAllocation, Transaction
+from models import User, Budget, BudgetAllocation, Transaction, Category
 from schemas import (
     BudgetCreate,
     BudgetUpdate,
@@ -132,6 +132,26 @@ def _calculate_budget_metrics(db: Session, budget: Budget) -> BudgetResponse:
     )
 
 
+def _validate_allocation_category_id(db: Session, user_id: int, category_id: int | None) -> int | None:
+    """Ensure any referenced category_id is either a system category or owned by user_id."""
+    if category_id is None:
+        return None
+    cat = (
+        db.query(Category)
+        .filter(
+            Category.id == category_id,
+            or_(Category.is_system == True, Category.user_id == user_id),
+        )
+        .first()
+    )
+    if not cat:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Category not found",
+        )
+    return cat.id
+
+
 @router.post("", response_model=BudgetResponse, status_code=status.HTTP_201_CREATED)
 def create_budget(
     payload: BudgetCreate,
@@ -176,9 +196,10 @@ def create_budget(
             )
         seen_categories.add(cat_key)
 
+        validated_cat_id = _validate_allocation_category_id(db, current_user.id, alloc_in.category_id)
         allocation = BudgetAllocation(
             budget_id=budget.id,
-            category_id=alloc_in.category_id,
+            category_id=validated_cat_id,
             category_name=alloc_in.category_name.strip(),
             allocated_amount=alloc_in.allocated_amount,
             notes=alloc_in.notes,
@@ -383,9 +404,10 @@ def update_budget(
         db.flush()
 
         for alloc_in in payload.allocations:
+            validated_cat_id = _validate_allocation_category_id(db, current_user.id, alloc_in.category_id)
             new_alloc = BudgetAllocation(
                 budget_id=budget.id,
-                category_id=alloc_in.category_id,
+                category_id=validated_cat_id,
                 category_name=alloc_in.category_name.strip(),
                 allocated_amount=alloc_in.allocated_amount,
                 notes=alloc_in.notes,

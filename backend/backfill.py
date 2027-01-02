@@ -182,6 +182,7 @@ def ingest_statement_transactions(
     db: Session,
     statement: Statement,
     account_id: int | None = None,
+    auto_commit: bool = True,
 ) -> dict:
     """Ingest a single Statement's transactions into the normalized Transaction table.
 
@@ -330,7 +331,10 @@ def ingest_statement_transactions(
         existing_row_indices.add(idx)
         rows_inserted += 1
 
-    db.commit()
+    if auto_commit:
+        db.commit()
+    else:
+        db.flush()
     return {
         "rows_inserted": rows_inserted,
         "rows_skipped_existing": rows_skipped_existing,

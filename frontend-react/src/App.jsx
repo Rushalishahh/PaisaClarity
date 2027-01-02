@@ -16,6 +16,7 @@ import History from './pages/History'
 import Investments from './pages/Investments'
 import Reports from './pages/Reports'
 import BrandMark from './components/BrandMark'
+import ErrorBoundary from './components/ErrorBoundary'
 import ProtectedRoute from './components/ProtectedRoute'
 
 function NotFound() {
@@ -58,8 +59,9 @@ function NotFound() {
 
 function App() {
   return (
-    <ToastProvider>
-      <BrowserRouter>
+    <ErrorBoundary>
+      <ToastProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
@@ -164,6 +166,7 @@ function App() {
         </Routes>
       </BrowserRouter>
     </ToastProvider>
+    </ErrorBoundary>
   )
 }
 

@@ -1,8 +1,19 @@
+import re
 import requests
 from datetime import date, datetime
 
 # Full-history endpoint of the benchmark fund (see get_scheme_nav_history).
 MFAPI_BASE_URL = "https://api.mfapi.in/mf"
+_SCHEME_CODE_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def _clean_scheme_code(scheme_code: str | None) -> str | None:
+    if not scheme_code:
+        return None
+    cleaned = str(scheme_code).strip()
+    if not _SCHEME_CODE_RE.match(cleaned) or ".." in cleaned:
+        return None
+    return cleaned
 
 
 def get_mutual_fund_nav(scheme_code: str) -> float | None:
@@ -18,7 +29,10 @@ def get_mutual_fund_nav(scheme_code: str) -> float | None:
     e.g. if someone has 5 investments and 1 scheme code is wrong, we still
     want the other 4 to show up correctly.
     """
-    url = f"https://api.mfapi.in/mf/{scheme_code}/latest"
+    clean_code = _clean_scheme_code(scheme_code)
+    if not clean_code:
+        return None
+    url = f"https://api.mfapi.in/mf/{clean_code}/latest"
 
     try:
         # timeout=5 is important: without it, a slow/hanging third-party
@@ -51,7 +65,10 @@ def get_scheme_nav_history(scheme_code: str) -> list[tuple[date, float]] | None:
     (same defensive pattern as get_mutual_fund_nav: never raise, let the
     caller degrade gracefully).
     """
-    url = f"{MFAPI_BASE_URL}/{scheme_code}"
+    clean_code = _clean_scheme_code(scheme_code)
+    if not clean_code:
+        return None
+    url = f"{MFAPI_BASE_URL}/{clean_code}"
 
     try:
         response = requests.get(url, timeout=5)

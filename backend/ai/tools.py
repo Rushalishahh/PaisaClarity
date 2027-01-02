@@ -298,12 +298,21 @@ def get_account_summary(
     )
 
     account_list = []
-    total_liquid = Decimal("0.00")
+    verified_liquid = Decimal("0.00")
+    investment_cash = Decimal("0.00")
+    total_liabilities = Decimal("0.00")
 
     for acc in accounts:
         bal, credits, debits = _compute_account_balance(db, acc)
         if bal is not None:
-            total_liquid += bal
+            acct_type = (acc.account_type or "").lower()
+            if acct_type in ("credit_card", "loan"):
+                # Liabilities reduce net worth and must not inflate liquid cash.
+                total_liabilities += abs(bal) if bal < Decimal("0.00") else bal
+            elif acct_type == "investment":
+                investment_cash += bal
+            else:
+                verified_liquid += bal
         account_list.append({
             "id": acc.id,
             "name": acc.name,
@@ -316,9 +325,15 @@ def get_account_summary(
             "masked_identifier": acc.masked_identifier,
         })
 
+    verified_net_worth = verified_liquid + investment_cash - total_liabilities
+
     return {
         "accounts": account_list,
-        "total_liquid_verified_balance": float(total_liquid),
+        "total_liquid_verified_balance": float(verified_liquid),
+        "verified_liquid_balance": float(verified_liquid),
+        "investment_cash_balance": float(investment_cash),
+        "total_liabilities": float(total_liabilities),
+        "verified_account_net_worth": float(verified_net_worth),
         "reconciled_accounts_count": sum(1 for a in account_list if a["is_reconciled"]),
         "unreconciled_accounts_count": sum(1 for a in account_list if not a["is_reconciled"]),
     }
@@ -956,5 +971,5 @@ def execute_tool(name: str, args: Dict[str, Any], db: Session, user: User) -> Di
             return func_target(**sanitized_args)
         else:
             return func_target(db=db, user=user, **sanitized_args)
-    except Exception as exc:
-        return {"error": f"Tool execution failed: {str(exc)}"}
+    except Exception:
+        return {"error": "Tool execution failed due to an internal error."}
